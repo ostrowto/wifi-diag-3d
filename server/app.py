@@ -128,7 +128,303 @@ OUI_VENDORS = {
     "18:34:AF": "Kaon / Sagemcom",
     "F4:91:1E": "ZTE / Router",
     "E8:8F:6F": "Router 2.4G",
+    "00:1D:0F": "TP-Link",
+    "14:CC:20": "TP-Link",
+    "60:E3:27": "TP-Link",
+    "00:17:9A": "D-Link",
+    "1C:7E:E5": "D-Link",
+    "00:1E:58": "D-Link",
+    "00:25:9E": "Huawei",
+    "28:6E:D4": "Huawei",
+    "48:46:FB": "Huawei",
+    "00:1C:B3": "Apple",
+    "04:1E:64": "Apple",
+    "54:26:96": "Apple",
+    "00:04:0E": "AVM / FRITZ!Box",
+    "34:81:C4": "AVM / FRITZ!Box",
+    "00:1A:2B": "Ayecom / Router",
+    "00:18:F8": "Linksys",
+    "00:25:9C": "Linksys",
+    "C0:56:27": "Linksys",
+    "00:19:CB": "Zyxel",
+    "B4:75:0E": "Belkin / Linksys",
+    "E0:63:DA": "Ubiquiti",
+    "DC:A6:32": "Raspberry Pi",
+    "B8:27:EB": "Raspberry Pi",
+    "E4:5F:01": "Raspberry Pi",
+    "28:CD:C1": "Raspberry Pi",
+    "00:11:32": "Synology NAS",
+    "3C:A9:F4": "Intel",
+    "00:1E:64": "Intel",
+    "A0:36:BC": "ASUS",
+    "10:C3:7B": "ASUS",
+    "00:23:69": "Cisco / Linksys",
+    "00:1A:E8": "Siemens / IoT",
+    "38:F9:D3": "Apple",
+    "70:85:C2": "LG Electronics",
+    "00:E0:91": "LG Electronics",
+    "00:13:A9": "Sony",
+    "00:1D:BA": "Sony",
+    "00:1E:75": "LG Electronics",
+    "D8:6C:63": "Google Nest / Cast",
+    "54:60:09": "Google",
+    "44:07:0B": "Google",
+    "18:B4:30": "Google Nest",
+    "00:1E:C0": "Microchip / IoT",
+    "5C:CF:7F": "Espressif IoT",
+    "EC:FA:BC": "Espressif IoT",
+    "C4:4F:33": "Espressif IoT",
+    "10:52:1C": "Espressif IoT",
+    "80:7D:3A": "Espressif IoT",
+    "2C:F4:32": "Espressif IoT",
+    "A0:20:A6": "Espressif IoT",
+    "68:C6:3A": "Espressif IoT",
+    "3C:71:BF": "Espressif IoT",
+    "10:D0:7A": "Shelly / IoT",
+    "D8:1F:12": "Tuya IoT",
+    "50:8A:06": "Tuya IoT",
+    "70:89:76": "Tuya IoT",
+    "00:17:88": "Philips Hue",
+    "00:18:0A": "Cisco Meraki",
+    "AC:86:74": "OpenWrt / Router",
+    "00:15:99": "Samsung Printer",
+    "00:00:48": "Epson Printer",
+    "00:1E:8F": "Canon Printer",
+    "00:80:77": "Brother Printer",
+    "3C:D9:2B": "HP Printer",
+    "10:60:4B": "HP Printer",
+    "A0:1D:48": "HP Printer",
+    "C8:5A:CF": "HP Printer",
+    "00:1E:68": "Quanta / Laptop",
+    "00:17:C4": "Quanta / Laptop",
+    "D8:3A:DD": "Raspberry Pi",
+    "04:CF:8C": "Xiaomi",
+    "34:CE:00": "Xiaomi",
+    "50:EC:50": "Xiaomi",
+    "28:6C:07": "Xiaomi",
+    "7C:49:EB": "Xiaomi",
+    "B4:60:ED": "Xiaomi",
+    "F0:B4:29": "Xiaomi",
+    "20:DF:B9": "Google",
+    "04:D9:F5": "ASUS",
+    "00:1F:C6": "ASUS",
+    "00:26:5A": "D-Link",
+    "9C:D6:43": "D-Link",
+    "B0:4E:26": "TP-Link",
+    "D8:0D:17": "TP-Link",
+    "F4:F2:6D": "TP-Link",
+    "00:31:92": "TP-Link",
+    "EC:08:6B": "TP-Link",
+    "C4:E9:84": "TP-Link",
+    "A4:2B:B0": "TP-Link",
+    "60:32:B1": "TP-Link",
+    "30:B5:C2": "TP-Link",
+    "00:14:D1": "TRENDnet / Router",
+    "D4:6E:0E": "TP-Link",
+    "54:C8:0F": "TP-Link",
+    "AC:15:A2": "TP-Link",
+    "00:1A:11": "Google",
+    "00:17:AB": "Nintendo",
+    "7C:BB:8A": "Nintendo",
+    "00:24:8C": "ASUS",
+    "98:DE:D0": "TP-Link",
+    "00:0C:43": "Ralink / Router",
+    "B0:BE:76": "TP-Link",
+    "88:DC:96": "EnGenius / AP",
+    "D8:50:E6": "ASUS",
+    "2C:4D:54": "ASUS",
+    "00:19:5B": "D-Link",
+    "00:22:B0": "D-Link",
+    "B8:A3:86": "D-Link",
+    "F0:7D:68": "D-Link",
+    "70:62:B8": "D-Link",
+    "00:26:18": "ASUS",
+    "14:DD:A9": "ASUS",
+    "30:85:A9": "ASUS",
+    "78:24:AF": "ASUS",
+    "40:16:7E": "ASUS",
+    "F8:32:E4": "ASUS",
+    "00:1E:2A": "Netgear",
+    "00:1F:33": "Netgear",
+    "00:22:3F": "Netgear",
+    "00:24:B2": "Netgear",
+    "00:26:F2": "Netgear",
+    "20:4E:7F": "Netgear",
+    "2C:B0:5D": "Netgear",
+    "44:94:FC": "Netgear",
+    "84:1B:5E": "Netgear",
+    "E0:46:9A": "Netgear",
+    "00:1D:7E": "Cisco / Linksys",
+    "00:21:29": "Cisco / Linksys",
+    "00:22:6B": "Cisco / Linksys",
+    "00:23:69": "Cisco / Linksys",
+    "68:7F:74": "Cisco / Linksys",
+    "C0:C1:C0": "Cisco / Linksys",
+    "00:1F:90": "Actiontec / ISP",
+    "00:18:39": "Cisco / Linksys",
+    "00:0F:66": "Cisco / Linksys",
+    "00:12:17": "Cisco / Linksys",
+    "00:13:10": "Cisco / Linksys",
+    "00:14:BF": "Cisco / Linksys",
+    "00:16:B6": "Cisco / Linksys",
+    "00:0E:8E": "SparkLAN / Wi-Fi",
+    "18:D6:C7": "TP-Link",
+    "90:F6:52": "TP-Link",
+    "C0:4A:00": "TP-Link",
+    "F8:1A:67": "TP-Link",
+    "64:66:B3": "TP-Link",
+    "A0:F3:C1": "TP-Link",
+    "E8:DE:27": "TP-Link",
+    "10:FE:ED": "TP-Link",
+    "64:70:02": "TP-Link",
+    "94:0C:6D": "TP-Link",
+    "00:27:19": "TP-Link",
+    "14:CF:92": "TP-Link",
+    "30:DE:4B": "TP-Link",
+    "50:3E:AA": "TP-Link",
+    "B0:A7:B9": "TP-Link",
+    "E4:C3:2A": "TP-Link",
+    "74:DA:88": "TP-Link",
+    "00:23:CD": "TP-Link",
+    "00:19:E0": "TP-Link",
+    "00:1D:0F": "TP-Link",
+    "74:EA:3A": "TP-Link",
+    "D8:47:32": "TP-Link",
+    "00:3A:9D": "NEC / Router",
+    "74:44:01": "Netgear",
+    "9C:3D:CF": "Netgear",
+    "00:1F:3A": "Hon Hai / Wi-Fi",
+    "00:24:2C": "Hon Hai / Wi-Fi",
+    "00:1B:FC": "ASUS",
+    "00:22:15": "ASUS",
+    "20:CF:30": "ASUS",
+    "48:5B:39": "ASUS",
+    "74:D0:2B": "ASUS",
+    "AC:22:0B": "ASUS",
+    "BC:EE:7B": "ASUS",
+    "F4:6D:04": "ASUS",
+    "E0:3F:49": "ASUS",
+    "1C:87:2C": "ASUS",
+    "38:2C:4A": "ASUS",
+    "50:46:5D": "ASUS",
+    "60:A4:4C": "ASUS",
+    "00:1E:58": "D-Link",
+    "00:21:91": "D-Link",
+    "00:24:01": "D-Link",
+    "14:D6:4D": "D-Link",
+    "1C:BD:B9": "D-Link",
+    "34:08:04": "D-Link",
+    "5C:D9:98": "D-Link",
+    "78:54:2E": "D-Link",
+    "84:C9:B2": "D-Link",
+    "90:94:E4": "D-Link",
+    "C8:BE:19": "D-Link",
+    "CC:B2:55": "D-Link",
+    "00:17:9A": "D-Link",
+    "00:1B:11": "D-Link",
+    "00:1C:F0": "D-Link",
+    "00:0D:88": "D-Link",
+    "00:0F:3D": "D-Link",
+    "00:11:95": "D-Link",
+    "00:13:46": "D-Link",
+    "00:15:E9": "D-Link",
+    "00:19:5B": "D-Link",
+    "00:1C:57": "Cisco",
+    "00:22:90": "Cisco",
+    "00:1E:13": "Cisco",
+    "00:1E:F7": "Cisco",
+    "00:1F:6C": "Cisco",
+    "00:1B:D4": "Cisco",
+    "00:1A:A1": "Cisco",
+    "00:18:73": "Cisco",
+    "00:16:46": "Cisco",
+    "00:15:62": "Cisco",
+    "00:14:1B": "Cisco",
+    "00:13:60": "Cisco",
+    "00:12:43": "Cisco",
+    "00:0E:83": "Cisco",
+    "00:0D:BD": "Cisco",
+    "00:0C:85": "Cisco",
+    "00:0B:BE": "Cisco",
+    "00:09:7C": "Cisco",
+    "00:07:EB": "Cisco",
+    "00:06:D7": "Cisco",
+    "00:05:31": "Cisco",
+    "00:04:C1": "Cisco",
+    "00:03:E3": "Cisco",
+    "00:02:FC": "Cisco",
+    "00:01:42": "Cisco",
+    "00:00:0C": "Cisco",
+    "04:95:E6": "Tenda",
+    "50:2B:73": "Tenda",
+    "58:D9:D5": "Tenda",
+    "B4:0F:3B": "Tenda",
+    "CC:2D:21": "Tenda",
+    "D8:32:14": "Tenda",
+    "E8:65:D4": "Tenda",
+    "50:0F:F5": "Tenda",
 }
+
+def guess_device_type(is_wifi, mac="", ssid="", vendor="", std="", band="", privacy="", ble_type=""):
+    """Best-effort heuristic guess of device category (honestly labeled as a guess)."""
+    s = (ssid or "").lower()
+    v = (vendor or "").lower()
+    m = (mac or "").upper().replace("-", ":")
+    is_local_mac = False
+    try:
+        first_byte = int(m.split(":")[0], 16)
+        is_local_mac = bool(first_byte & 0x02)
+    except Exception:
+        pass
+
+    if not is_wifi:
+        bt = (ble_type or "").lower()
+        if any(k in s for k in ("watch", "band", "garmin", "fitbit", "mi smart", "amazfit")):
+            return ("⌚", "Zegarek / opaska smart", "Smartwatch / fitness band")
+        if any(k in s for k in ("pods", "buds", "headphone", "jbl", "sony wh", "bose", "speaker", "audio", "soundbar")):
+            return ("🎧", "Słuchawki / głośnik BT", "Headphones / BT speaker")
+        if any(k in s for k in ("tv", "oled", "bravia", "webos", "tizen", "roku", "fire tv", "chromecast")):
+            return ("📺", "Smart TV / odtwarzacz", "Smart TV / media player")
+        if any(k in s for k in ("tile", "airtag", "smarttag", "beacon", "itag")) or "beacon" in bt:
+            return ("🏷", "Lokalizator / beacon BLE", "Tracker / BLE beacon")
+        if any(k in s for k in ("sensor", "temp", "therm", "meter", "plug", "lamp", "bulb", "lock", "door", "aqara", "switch")) or any(k in v for k in ("espressif", "telink", "tuya", "shelly")):
+            return ("🏠", "Czujnik / urządzenie Smart Home", "Smart Home / IoT sensor")
+        if any(k in v for k in ("apple", "samsung", "google", "xiaomi", "huawei")):
+            return ("📱", "Smartfon / tablet / akcesorium BLE", "Phone / tablet / BLE accessory")
+        if any(k in v for k in ("garmin",)):
+            return ("⌚", "Urządzenie sportowe / zegarek", "Sports wearable / watch")
+        if any(k in v for k in ("harman", "ford", "vw")):
+            return ("🚗", "System audio / komputer auta", "Car infotainment / audio")
+        return ("🔵", "Urządzenie Bluetooth LE (nieznany typ)", "Bluetooth LE device (unknown type)")
+
+    # Wi-Fi AP heuristics
+    if any(k in s for k in ("direct-", "hp-", "canon", "epson", "brother", "printer", "deskjet", "laserjet", "mfc-")) or "printer" in v:
+        return ("🖨", "Drukarka / Wi-Fi Direct", "Printer / Wi-Fi Direct")
+    if any(k in s for k in ("bravia", "samsung tv", "webos", "lgwebos", "chromecast", "firetv", "appletv", "smarttv", "roku", "projector", "androidtv")):
+        return ("📺", "Smart TV / przystawka multimedialna", "Smart TV / streaming box")
+    if any(k in s for k in ("cam", "ipcam", "tapo", "ezviz", "hikvision", "reolink", "ring", "doorbell", "wyze", "camera", "nvr")):
+        return ("📹", "Kamera IP / wideodomofon", "IP camera / doorbell")
+    if any(k in s for k in ("esp_", "esp-", "tasmota", "shelly", "tuya", "sonoff", "yeelight", "roborock", "dreame", "roomba", "vacuum", "ac_", "heatpump", "solar", "inverter", "fronius", "plug")) or any(k in v for k in ("espressif", "telink", "tuya", "shelly", "philips hue")):
+        return ("🏠", "Urządzenie IoT / Smart Home", "IoT / Smart Home device")
+    if any(k in s for k in ("iphone", "androidap", "galaxy", "pixel", "redmi", "poco", "oneplus", "hotspot", "xiaomi ", "huawei ")) or (is_local_mac and not any(k in v for k in ("upc", "netia", "play", "orange", "t-mobile", "sagemcom", "compal", "arris", "tenda", "tp-link", "asus", "netgear", "d-link", "fritz", "ubiquiti", "mikrotik", "zte", "linksys"))):
+        return ("📱", "Hotspot / router mobilny (lub wirtualny BSSID)", "Mobile hotspot (or virtual BSSID)")
+    if any(k in s for k in ("car", "ford", "vw", "audi", "bmw", "skoda", "toyota", "tesla", "dashcam", "viofo", "70mai", "mycar")) or any(k in v for k in ("ford", "harman", "vw")):
+        return ("🚗", "Wi-Fi w samochodzie / kamera auta", "Car Wi-Fi / dashcam")
+    if any(k in v for k in ("upc", "netia", "play", "orange", "t-mobile", "sagemcom", "compal", "arris", "kaon", "actiontec")) or any(k in s for k in ("upc", "netia", "play_", "funbox", "vectra", "multimedia", "orange", "inea")):
+        return ("🌐", "Router / modem operatora (ISP)", "ISP modem / gateway router")
+    if any(k in s for k in ("mesh", "deco", "eero", "orbi", "ext", "repeater", "boost", "node", "velops", "nova")):
+        return ("📶", "System Mesh / wzmacniacz (repeater)", "Mesh node / range extender")
+    if any(k in v for k in ("ubiquiti", "mikrotik", "cisco", "meraki", "engenius")):
+        return ("🏢", "Profesjonalny punkt dostępowy (AP)", "Enterprise / pro Access Point")
+    if any(k in v for k in ("tenda", "tp-link", "asus", "netgear", "d-link", "linksys", "fritz", "zyxel", "zte", "huawei", "xiaomi", "openwrt", "trendnet", "nec", "synology")):
+        std_note = f" ({std})" if std else ""
+        return ("📡", f"Router domowy / AP{std_note}", f"Home router / AP{std_note}")
+    if any(k in v for k in ("raspberry pi",)):
+        return ("🍓", "Raspberry Pi (AP / serwer)", "Raspberry Pi (AP / server)")
+    if is_local_mac:
+        return ("📱", "Losowy/wirtualny MAC (hotspot lub multi-SSID)", "Randomized/virtual MAC (hotspot or multi-SSID)")
+    std_note = f" ({std})" if std else ""
+    return ("📡", f"Punkt dostępowy Wi-Fi / router{std_note}", f"Wi-Fi Access Point / router{std_note}")
 
 def load_external_oui():
     path = os.path.join(BASE_DIR, "oui.txt")
@@ -1323,11 +1619,17 @@ def api_state():
                 fix = solve_trilateration(anchors)
                 best_dist = estimate_distance_m(best_rssi, band, settings)
 
+                vendor = meta.get("vendor", lookup_oui(bssid))
+                std = meta.get("wifi_standard", "")
+                icon, dt_pl, dt_en = guess_device_type(True, bssid, meta.get("ssid", ""), vendor, std, band, meta.get("privacy", ""))
                 ap_obj = {
                     "target_key": key,
                     "bssid": bssid,
                     "ssid": meta.get("ssid", "<ukryta>"),
-                    "vendor": meta.get("vendor", lookup_oui(bssid)),
+                    "vendor": vendor,
+                    "device_icon": icon,
+                    "device_type_pl": dt_pl,
+                    "device_type_en": dt_en,
                     "band": band,
                     "channel": ch,
                     "freq": meta.get("freq", channel_to_freq(ch)),
@@ -1393,12 +1695,19 @@ def api_state():
                     })
                     anchors.append((ncfg["x"], ncfg["y"], ncfg["z"], d, r))
                 fix = solve_trilateration(anchors)
+                bvendor = meta.get("vendor", "Nieznany")
+                bname = meta.get("name", "BLE")
+                btype = meta.get("type", "UNKNOWN")
+                bicon, bdt_pl, bdt_en = guess_device_type(False, meta.get("mac", key[4:]), bname, bvendor, ble_type=btype)
                 ble_out.append({
                     "target_key": key,
                     "mac": meta.get("mac", key[4:]),
-                    "name": meta.get("name", "BLE"),
-                    "vendor": meta.get("vendor", "Nieznany"),
-                    "type": meta.get("type", "UNKNOWN"),
+                    "name": bname,
+                    "vendor": bvendor,
+                    "device_icon": bicon,
+                    "device_type_pl": bdt_pl,
+                    "device_type_en": bdt_en,
+                    "type": btype,
                     "protocol": meta.get("protocol", "BLE"),
                     "best_rssi": best_rssi,
                     "est_dist_m": round(estimate_distance_m(best_rssi, "BLE", settings), 1),

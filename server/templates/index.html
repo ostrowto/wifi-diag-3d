@@ -1284,6 +1284,10 @@ const I18N = {
     fp_btn_obj_photo_rm: 'Usuń zdjęcie',
     fp_btn_delete: '🗑 Usuń element',
     fp_obj_photo_hint: 'Kliknij obiekt na scenie, aby zobaczyć zdjęcie',
+    ins_vendor: 'Producent (OUI)',
+    ins_dev_guess: 'Typ urządzenia (domysł)',
+    vendor_unknown: 'Nieznany',
+    vendor_random: 'Losowy MAC (prywatność)',
   },
   en: {
     badge_passive: '100% passive • port 5055',
@@ -1516,6 +1520,10 @@ const I18N = {
     fp_btn_obj_photo_rm: 'Remove photo',
     fp_btn_delete: '🗑 Delete element',
     fp_obj_photo_hint: 'Click object pin on scene to view photo',
+    ins_vendor: 'Vendor (OUI)',
+    ins_dev_guess: 'Device type (guess)',
+    vendor_unknown: 'Unknown',
+    vendor_random: 'Randomized MAC (privacy)',
   }
 };
 
@@ -2706,12 +2714,22 @@ function renderInspector() {
       <span class="mono"><span style="color:${rssiColor(o.rssi)}">${o.rssi} dBm</span> • ~${o.dist_m} m <span class="muted">(${o.age_sec}s)</span></span>
     </div>`).join('');
 
+  const vendorRaw = d.vendor || 'Nieznany';
+  const vendorDisp = vendorRaw === 'Nieznany' ? t('vendor_unknown') : (vendorRaw === 'Losowy MAC (prywatność)' ? t('vendor_random') : vendorRaw);
+  const devIcon = d.device_icon || (isWifi ? '📡' : '🔵');
+  const devGuess = (lang === 'en' ? d.device_type_en : d.device_type_pl) || (isWifi ? (lang === 'en' ? 'Wi-Fi Access Point / router' : 'Punkt dostępowy Wi-Fi / router') : (lang === 'en' ? 'Bluetooth LE device' : 'Urządzenie Bluetooth LE'));
+
   body.innerHTML = `
     <div>
-      <div style="font-size:16px;font-weight:700;">${esc(isWifi ? d.ssid : d.name)}</div>
-      <div class="muted mono" style="font-size:11px;">${esc(isWifi ? d.bssid : d.mac)} • ${esc(d.vendor)}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:16px;font-weight:700;">${esc(isWifi ? d.ssid : d.name)}</div>
+        <span class="pill" style="background:rgba(56,189,248,0.14);color:#7dd3fc;border:1px solid rgba(56,189,248,0.38);font-size:11px;font-weight:600;padding:2px 8px;">${esc(vendorDisp)}</span>
+      </div>
+      <div class="muted mono" style="font-size:11px;margin-top:2px;">${esc(isWifi ? d.bssid : d.mac)}</div>
     </div>
     <div class="kv-grid">
+      <div class="kv"><div class="k">${t('ins_vendor')}<button type="button" class="info-i" onclick="openInfo('oui',event)" title="Info">i</button></div><div class="v">${esc(vendorDisp)}</div></div>
+      <div class="kv"><div class="k">${t('ins_dev_guess')}</div><div class="v">${esc(devIcon)} ${esc(devGuess)}</div></div>
       <div class="kv"><div class="k">${t('ins_best_sig')}<button type="button" class="info-i" onclick="openInfo('dbm',event)" title="Info">i</button></div><div class="v" style="color:${rssiColor(d.best_rssi)}">${d.best_rssi} dBm (${esc(zLbl)})</div></div>
       <div class="kv"><div class="k">${t('ins_est_dist')}<button type="button" class="info-i" onclick="openInfo('pathloss',event)" title="Info">i</button></div><div class="v">~${d.est_dist_m} m</div></div>
       ${isWifi ? `
