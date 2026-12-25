@@ -1,49 +1,83 @@
 # WiFi Diag 3D
 
-**100% pasywny, edukacyjno-diagnostyczny system lokalizacji i wizualizacji sieci Wi-Fi (2.4 / 5 GHz) oraz BLE w przestrzeni 2D / 3D.**
+**100% pasywny, edukacyjno-diagnostyczny system lokalizacji i wizualizacji sieci Wi-Fi (2.4 / 5 GHz) oraz BLE w przestrzeni 2D / 3D — z różą kierunków, wysokością m n.p.m. i wbudowanym edytorem własnego planu mieszkania.**
 
 Projekt składa się z dwóch części:
 - **`server/`** — lekki panel webowy w Python/Flask + SQLite uruchamiany np. na **Orange Pi / Raspberry Pi / dowolnym Linuksie** (opcjonalnie z kartą USB w trybie monitor `AR9271` do podglądu klientów i ramek `airodump-ng`).
-- **`android-node/`** — aplikacja Android (**DroidTriangulator**, Jetpack Compose / Kotlin) uruchamiana na **osobnych, dedykowanych smartfonach** pełniących rolę czujników RF (Wi-Fi + BLE + bateria + GPS/barometr/kompas/RTT).
+- **`android-node/`** — aplikacja Android (**DroidTriangulator**, Jetpack Compose / Kotlin) uruchamiana na **osobnych, dedykowanych smartfonach** pełniących rolę czujników RF (Wi-Fi + BLE + bateria + GPS/wysokość n.p.m./barometr/kompas/RTT).
 
 > ⚠️ **Charakter pasywny i edukacyjny:** System wyłącznie **nasłuchuje** (pasywne skanowanie beaconów i reklam BLE). Nie wykonuje żadnych ataków, wstrzykiwania ramek, deautoryzacji ani prób łączenia się z obcymi sieciami.
 
 ---
 
+## 🛠️ Wymagany sprzęt i antena (przeczytaj najpierw!)
+
+Żeby system działał poprawnie i dawał wiarygodne wyniki, wybierz jeden z dwóch wariantów:
+
+### Wariant A — Podstawowy (bez karty USB)
+- **Serwer:** Orange Pi / Raspberry Pi / stary laptop z Linuxem (Python 3.10+, Flask) w tej samej sieci Wi-Fi/LAN.
+- **Osobne smartfony Android (węzły pomiarowe):** minimum **2 telefony** (tryb `2-NODE` — okręgi odległości), zalecane **3–4 osobne telefony** (trilateracja `2D`, a przy różnicy wysokości `Z` również **`3D`**).
+  - Android 8.0+ (API 26+), włączone Wi-Fi, Bluetooth i Lokalizacja.
+  - **Stałe zasilanie** (ładowarka USB lub powerbank) — skanowanie w tle zużywa baterię.
+  - Nie używaj swojego głównego telefonu noszonego w kieszeni — węzły muszą stać **nieruchomo** w różnych narożnikach i najlepiej na różnych wysokościach (np. `0.2 m`, `1.2 m`, `2.0 m`).
+
+### Wariant B — Rozszerzony (z pasywną kartą Wi-Fi USB + antena)
+Wszystko z Wariantu A, **plus**:
+- **Karta Wi-Fi USB z trybem monitor (chipset `Atheros AR9271`):**
+  - Sprawdzony wybór: **Alfa AWUS036NHA** albo **TP-Link TL-WN722N — UWAGA: wyłącznie wersja sprzętowa `v1`** *(wersje `v2`/`v3` mają inny chipset Realtek i nie działają natywnie z `ath9k_htc`!)*.
+  - Karta `AR9271` pracuje w paśmie **2.4 GHz** (zbiera klientów, ramki probe/data i `airodump-ng` CSV); pasmo **5 GHz** i **BLE** nadal zbierają smartfony Android.
+  - *Alternatywa dual-band (2.4 + 5 GHz w trybie monitor):* karta USB na chipsecie **MediaTek `MT7612U`** (np. Alfa AWUS036ACM).
+- **Antena — jaka jest najlepsza?**
+  - ✅ **Antena dookólna (omnidirectional) `RP-SMA`, 2.4 GHz, zysk `2–5 dBi`** (standardowy „bat” dołączany do karty lub lekka antena na kablu/podstawce). Zapewnia równomierny odbiór **360°**, dzięki czemu estymacja odległości z RSSI jest uczciwa we wszystkich kierunkach.
+  - ❌ **Nie używaj anteny kierunkowej** (panelowej / Yagi) do triangulacji — sztucznie wzmacnia sygnał tylko z jednej strony i przekłamuje odległości wszystkich sieci.
+  - Jeśli używasz przedłużacza USB do karty, weź krótki kabel ekranowany (1–1,5 m) — unikniesz zakłóceń i odsuniesz antenę od metalowej obudowy/komputera.
+
+### Krótka checklista przed startem
+1. Komputer/SBC z Linuxem i adresem IP w lokalnej sieci (np. `192.168.1.50`).
+2. **2–4 osobne telefony Android** + ładowarki USB / powerbanki.
+3. *(Opcjonalnie)* Karta **`AR9271`** + **antena dookólna `RP-SMA` 2–5 dBi**.
+4. Miarka budowlana (taśma) do zmierzenia długości/szerokości mieszkania i współrzędnych `X, Y, Z` telefonów.
+
+---
+
 ## 📸 Zrzuty ekranu (dane demonstracyjne / zanonimizowane)
 
-### 1. Plan mieszkania 2D + RSSI History + Inspektory celu
-Widok główny w języku polskim z aktywnym rzutem 2D, 4 węzłami pomiarowymi (w tym alert niskiej baterii **≤ 20%** na czerwono), wybranym celem `3D` i wykresem historii sygnału z ostatniej godziny.
+### 1. Plan mieszkania 2D + róża kierunków + wysokość m n.p.m.
+Widok główny (PL) z rzutem 2D, obracaną **różą kierunków (N/E/S/W)**, plakietką **wysokości z GPS (`m n.p.m.`)**, 4 węzłami pomiarowymi (w tym czerwony alert niskiej baterii **≤ 20%**), wybranym celem `3D` i wykresem `RSSI History`.
 
 ![Widok planu 2D](docs/01-dashboard-2d-plan.png)
 
 ### 2. Widok 3D Orbit + tryb izolacji (prawy przycisk myszy)
-Obracalna scena 3D z izolacją wybranego punktu (wyszarzenie lub ukrycie pozostałych punktów) oraz etykietami odległości i tłumienia.
+Obracalna scena 3D (EN) z **dynamicznie obracaną różą kierunków**, izolacją wybranego punktu (`Dim` / `Hide`) oraz etykietami odległości i tłumienia.
 
 ![Widok 3D Orbit i tryb izolacji](docs/02-focus-3d-orbit.png)
 
-### 3. Interaktywna autoprezentacja (14 kroków) + tryb edukacyjny
+### 3. Edytor własnego planu mieszkania, obiektów i zdjęć z komórki
+Otwierany z menu **`⚙ Ustawienia → Edytor planu / wgraj mapkę lub zdjęcia`**. Pozwala wgrać zdjęcie rzutu/szkicu, skalibrować skalę 2 kliknięciami, narysować ściany (wyciągane w 3D), pokoje oraz obiekty z przypiętymi zdjęciami z telefonu.
+
+![Edytor planu mieszkania](docs/04-floorplan-editor.png)
+
+### 4. Interaktywna autoprezentacja (14 kroków) + tryb edukacyjny
 Półprzezroczysta warstwa prezentacyjna (PL / EN) krok po kroku tłumacząca każdą sekcję dashboardu — idealna dla studentów lub przy pierwszym uruchomieniu.
 
 ![Interaktywna autoprezentacja](docs/03-guided-tour.png)
 
 ---
 
-## 📱 Wymagania sprzętowe — WAŻNE (osobne telefony!)
+## 🗺️ Jak zrobić własny plan mieszkania (i czy zdjęcia z komórki pomagają?)
 
-Aby triangulacja 2D/3D działała sensownie, **musisz mieć osobne, dedykowane telefony z Androidem** (nie używaj swojego głównego smartfona do codziennego noszenia):
+Otwórz **`⚙ Ustawienia` → `🗺 Edytor planu / wgraj mapkę lub zdjęcia`** (lub przycisk w zakładce `Węzły i kalibracja`):
 
-| Składnik | Minimalnie | Zalecane | Uwagi |
-|---|---|---|---|
-| **Serwer / SBC** | Raspberry Pi / Orange Pi / stary laptop z Linuxem | Orange Pi / Raspberry Pi w sieci lokalnej LAN | Wystarczy Python 3.10+ i Flask |
-| **Smartfony (węzły)** | **2 osobne telefony** (tryb `2-NODE` — okręgi odległości) | **3–4 osobne telefony** (trilateracja `2D` i `3D` przy różnicy wysokości `z`) | Android 8.0+ (API 26+), Wi-Fi + Bluetooth + Lokalizacja |
-| **Zasilanie węzłów** | Baterie telefonów | **Stałe ładowarki USB lub powerbanki** | Skanowanie w tle (`WakeLock`/`WifiLock`) mocno obciąża baterię |
-| **Karta Wi-Fi USB (opcjonalnie)** | Brak (same telefony wystarczą) | Chipset **Atheros AR9271** (np. Alfa / TP-Link TL-WN722N v1) | Dodaje pasywny podgląd klientów i ramek z `airodump-ng` CSV |
+1. **Wgraj mapkę lub zdjęcie z komórki** (`📷 Wgraj zdjęcie / mapkę`, `PNG / JPG / WebP`, do 8 MB) — np. zdjęcie narysowanego na kartce planu mieszkania lub rzut od dewelopera.
+2. **Skalibruj skalę 2 kliknięciami** (`📏 Skala (2 pkt)`) — kliknij dwa końce ściany o znanej długości i wpisz metry (np. `5,2`), a szerokość i głębokość planu (`W × D`) przeliczą się automatycznie.
+3. **Narysuj ściany (`▬ Ściana`), pokoje (`▭ Pokój`) i obiekty (`📍 Obiekt / foto`)**:
+   - W trybie **3D** ściany automatycznie wyciągają się do wysokości sufitu (`Sufit H [m]`).
+   - Do każdego obiektu (np. router, TV, biurko, słup żelbetowy, drzwi) możesz **dograć zdjęcie z aparatu komórki** oraz notatkę — kliknięcie ikony na scenie 2D/3D otwiera podgląd zdjęcia.
+   - Trzymając `Shift` podczas rysowania ściany wymusisz idealny poziom lub pion.
+4. **Dopasuj różę kierunków (`Północ N [°]`)**, aby strzałka `N` pokrywała się z prawdziwą północą.
+5. **Kliknij `💾 Zapisz plan na serwerze`** — układ zapisuje się w SQLite i jest od razu widoczny na każdym urządzeniu otwierającym panel. Możesz też użyć **Eksport / Import JSON**, żeby zrobić kopię lub wysłać swój plan znajomemu.
 
-**Dlaczego osobne telefony?**
-- Aplikacja `android-node` stale skanuje pasma Wi-Fi i BLE oraz wysyła telemetrię na serwer — szybko rozładowuje baterię i utrzymuje urządzenie aktywne.
-- Węzły powinny stać **nieruchomo w różnych narożnikach** pomieszczenia (i najlepiej na różnych wysokościach, np. `0.2 m`, `1.2 m`, `2.0 m`, aby odblokować prawdziwe `3D` przy ≥ 4 węzłach).
-- Jeśli punkt widzą tylko **2 węzły**, system uczciwie oznacza go jako **`2-NODE`** i rysuje przerywane okręgi zasięgu wokół obu obserwatorów (nie wymyśla sztucznej pozycji).
+> **Uczciwa uwaga o zdjęciach wnętrza:** Samo zdjęcie zwykłej ściany/pokoju ze smartfona nie utworzy automatycznie pełnego modelu 3D na lekkim Orange Pi bez GPU. Dlatego połączenie: **(1) zdjęcie rzutu/szkicu jako tło + (2) 2-punktowa kalibracja skali + (3) szybki obrys ścian/obiektów + (4) pinezki ze zdjęciami z komórki przy obiektach** jest najszybsze, w 100% lokalne i działa na każdym sprzęcie.
 
 ---
 
@@ -51,30 +85,27 @@ Aby triangulacja 2D/3D działała sensownie, **musisz mieć osobne, dedykowane t
 
 ```mermaid
 flowchart LR
-    P1["Smartfon A (Android)<br/>Wi-Fi + BLE + bateria"] -->|"HTTP POST /api/ingest"| S["Serwer Flask (:5055)<br/>SQLite + Trilateracja"]
-    P2["Smartfon B (Android)<br/>Wi-Fi + BLE + bateria"] -->|"HTTP POST /api/ingest"| S
-    P3["Smartfon C (Android)<br/>Wi-Fi + BLE + bateria"] -->|"HTTP POST /api/ingest"| S
-    M["Opcjonalnie: Karta AR9271<br/>airodump-ng (pasywny CSV)"] -->|"scan-01.csv"| S
-    S -->|"API + cookie sesji PIN"| UI["Przeglądarka WWW<br/>2D/3D Canvas + Tour + PL/EN"]
+    P1["Smartfon A (Android)<br/>Wi-Fi + BLE + GPS/n.p.m. + bateria"] -->|"HTTP POST /api/ingest"| S["Serwer Flask (:5055)<br/>SQLite + Trilateracja + Floorplan"]
+    P2["Smartfon B (Android)<br/>Wi-Fi + BLE + GPS/n.p.m. + bateria"] -->|"HTTP POST /api/ingest"| S
+    P3["Smartfon C (Android)<br/>Wi-Fi + BLE + GPS/n.p.m. + bateria"] -->|"HTTP POST /api/ingest"| S
+    M["Opcjonalnie: Karta AR9271<br/>antena dookólna 2.4 GHz (airodump-ng)"] -->|"scan-01.csv"| S
+    S -->|"API + cookie sesji PIN + uploads"| UI["Przeglądarka WWW<br/>2D/3D + Kompas + Edytor planu + PL/EN"]
 ```
 
 ---
 
 ## ✨ Najważniejsze funkcje
 
-- **Wizualizacja 2D i 3D Orbit ⇆ Plan mieszkania** — płynne przełączanie widoku, obrót kamerą, kółko myszy do zoomu.
-- **Inteligentna zmiana kursora i izolacja (PPM)** — nad kropkami urządzeń kursor zmienia się ze strzałki chwytającej w precyzyjną strzałkę; **prawy przycisk myszy** izoluje wybrany punkt (`Wyszarz` / `Ukryj`) z etykietami odległości od węzłów.
-- **Prawdziwa trilateracja `1-NODE` / `2-NODE` / `2D` / `3D`** — estymacja odległości modelem *log-distance path loss*, wygładzanie RSSI, okręgi zasięgu dla 2 węzłów.
-- **16 okienek edukacyjnych `ⓘ` (PL / EN + Wikipedia)** — kliknij małe `ⓘ` przy pojęciach (`RSSI`, `dBm`, `Path-Loss`, `Triangulacja`, `2.4/5 GHz`, `BLE`, `OUI`, `AP/SSID/BSSID`, `RTT`, `Szyfrowanie`, `Beacony/IV`, `Probed`, `Kanały`, `Klienci`, `Alerty`).
-- **Interaktywna autoprezentacja (14 kroków)** — tryb auto (Play/Pause) lub klikanie bezpośrednio w elementy ekranu.
-- **Menu ustawień `⚙` (prawy górny róg)**:
-  - uruchomienie **Prezentacji / Tour**,
-  - przełącznik języka **PL | EN** (100% przetłumaczonego interfejsu),
-  - **Widok sekcji** — pionowa lista 10 sekcji ekranu z opisami i prostym przełącznikiem ON/OFF (zapamiętywanym w `localStorage`),
-  - **Logowanie i PIN** — zmiana loginu/PIN-u i wylogowanie.
-- **Logowanie Login + PIN (pierwsze uruchomienie)** — haszowanie `PBKDF2-SHA256` z solą, sesja w cookie `HttpOnly; SameSite=Lax` (30 dni), blokada po 5 błędnych próbach (30 s). Endpoint `POST /api/ingest` pozostaje otwarty w sieci LAN dla telefonów.
-- **Monitorowanie baterii węzłów** — paski naładowania na kartach węzłów oraz wyraźny **czerwony alert przy baterii ≤ 20%**.
-- **Analiza zatłoczenia kanałów 2.4 / 5 GHz**, podgląd urządzeń **BLE / BT**, tabela klientów (przy karcie `AR9271`), wykres **RSSI History (ostatnia godzina)** i log alertów.
+- **Wizualizacja 2D i 3D Orbit ⇆ Plan mieszkania** — własny lub przykładowy rzut, obrót kamerą, zoom kółkiem myszy, tło obrazkowe mapowane także w perspektywie 3D.
+- **Róża kierunków (`N / E / S / W`)** — obraca się razem z kamerą 3D i uwzględnia kąt `north_offset_deg`.
+- **Wysokość m n.p.m. (`alt_gps_m`) + wysokość względna `Δz`** — odczytywana z telefonów (karty węzłów + plakietka na scenie 2D/3D; z uwagą o dokładności GPS wewnątrz budynku).
+- **Edytor planu mieszkania i obiektów** — wgrywanie mapki/zdjęcia rzutu, 2-punktowa kalibracja skali, rysowanie ścian/pokoi/obiektów, **pinezki ze zdjęciami z komórki**, eksport/import JSON.
+- **Inteligentny kursor i izolacja (PPM)** — nad kropkami urządzeń kursor zmienia się w strzałkę; **prawy przycisk myszy** izoluje wybrany punkt (`Wyszarz` / `Ukryj`) z etykietami odległości od węzłów.
+- **Uczciwa trilateracja `1-NODE` / `2-NODE` / `2D` / `3D`** — estymacja odległości modelem *log-distance path loss*, wygładzanie RSSI, przerywane okręgi zasięgu dla 2 węzłów.
+- **16 okienek edukacyjnych `ⓘ` (PL / EN + Wikipedia)** oraz **14-krokowa autoprezentacja**.
+- **Menu ustawień `⚙`:** Prezentacja/Tour, język **PL | EN** (230/230 kluczy), **Edytor planu**, **Widok sekcji** (10 sekcji z przełącznikami ON/OFF) oraz **Logowanie i PIN** (`PBKDF2-SHA256`, blokada po 5 próbach).
+- **Monitorowanie baterii węzłów** — czerwony baner i alert przy baterii **≤ 20%**.
+- **Analiza kanałów 2.4 / 5 GHz**, podgląd **BLE / BT**, tabela klientów (`AR9271`), wykres **RSSI History (1 h)** i dziennik alertów.
 
 ---
 
@@ -83,8 +114,8 @@ flowchart LR
 ```text
 wifi-diag-3d/
 ├── server/
-│   ├── app.py                   # Backend Flask + SQLite + auth PIN + trilateracja
-│   ├── templates/index.html     # Pełny interfejs WWW (Canvas 2D/3D, i18n PL/EN, Tour, Settings)
+│   ├── app.py                   # Backend Flask + SQLite + auth PIN + trilateracja + /api/floorplan + uploads
+│   ├── templates/index.html     # Interfejs WWW (Canvas 2D/3D, kompas, edytor planu, i18n PL/EN, Tour, Settings)
 │   ├── requirements.txt         # Zależności Python (flask>=3.0.0)
 │   └── wifi-diag-3d.service     # Przykładowa usługa systemd dla Linux / Orange Pi
 ├── android-node/
@@ -95,7 +126,8 @@ wifi-diag-3d/
 ├── docs/
 │   ├── 01-dashboard-2d-plan.png
 │   ├── 02-focus-3d-orbit.png
-│   └── 03-guided-tour.png
+│   ├── 03-guided-tour.png
+│   └── 04-floorplan-editor.png
 ├── LICENSE                      # MIT
 └── README.md
 ```
@@ -123,7 +155,7 @@ python3 app.py
 ```
 
 Otwórz w przeglądarce: **`http://<IP_SERWERA>:5055`**  
-Przy pierwszym uruchomieniu panel poprosi o ustawienie **loginu i PIN-u** (4–12 cyfr).
+Przy pierwszym uruchomieniu panel poprosi o ustawienie **loginu i PIN-u** (4–8 cyfr).
 
 #### Uruchomienie jako usługa `systemd` (autostart)
 Skopiuj pliki z `server/` do `/opt/wifi_diag_3d/`, dostosuj `OPI_DISPLAY_IP` w `wifi-diag-3d.service`, a następnie:
@@ -137,7 +169,7 @@ sudo systemctl enable --now wifi-diag-3d.service
 | Zmienna środowiskowa | Domyślna wartość | Opis |
 |---|---|---|
 | `OPI_DISPLAY_IP` | `192.168.1.50` | Adres IP serwera pokazywany w UI |
-| `WIFI_DIAG_BASE_DIR` | katalog `app.py` | Katalog, w którym tworzona jest baza `diag.db` |
+| `WIFI_DIAG_BASE_DIR` | katalog `app.py` | Katalog na bazę `diag.db` oraz folder `uploads/` (zdjęcia planu i obiektów) |
 | `OPI_PRIMARY_CSV` | *(brak / opcjonalny)* | Ścieżka do pliku CSV z pasywnego `airodump-ng` |
 
 ---
@@ -145,16 +177,16 @@ sudo systemctl enable --now wifi-diag-3d.service
 ### Krok 2 — Aplikacja Android na osobnych telefonach (`android-node/`)
 
 1. Otwórz folder **`android-node/`** bezpośrednio w **Android Studio**.
-2. W aplikacji możesz zmienić adres docelowy serwera w ustawieniach (lub zmienić domyślną stałą `DEFAULT_OPI_URL` w [TriangulatorEngine.kt](android-node/droidtriangulator/src/main/java/com/example/droidtriangulator/TriangulatorEngine.kt), domyślnie `http://192.168.1.50:5055/api/ingest`).
-3. Zbuduj i zainstaluj aplikację na **każdym osobnym smartfonie** (2–4 urządzenia), np.:
+2. W aplikacji ustaw adres docelowy serwera (lub zmień domyślną stałą `DEFAULT_OPI_URL` w [TriangulatorEngine.kt](android-node/droidtriangulator/src/main/java/com/example/droidtriangulator/TriangulatorEngine.kt), domyślnie `http://192.168.1.50:5055/api/ingest`).
+3. Zbuduj i zainstaluj aplikację na **każdym osobnym smartfonie** (2–4 urządzenia):
    ```bash
    cd android-node
    ./gradlew :droidtriangulator:installDebug
    ```
 4. Na każdym telefonie:
-   - nadaj uprawnienia **Lokalizacja** (wymagane przez Androida do wyników skanowania Wi-Fi/BLE) oraz **Urządzenia w pobliżu / Bluetooth**,
+   - nadaj uprawnienia **Lokalizacja** (wymagane przez Androida do wyników skanowania Wi-Fi/BLE i wysokości GPS) oraz **Urządzenia w pobliżu / Bluetooth**,
    - wyłącz optymalizację baterii dla aplikacji,
-   - nadaj unikalną nazwę węzła (np. `Phone A`, `Phone B`, `Phone C`),
+   - nadaj unikalną nazwę węzła (`Phone A`, `Phone B`, `Phone C`),
    - podłącz telefon do zasilacza USB / powerbanku i ustaw w wybranym narożniku pomieszczenia.
 5. W panelu webowym w zakładce **Węzły i kalibracja** wpisz rzeczywiste współrzędne `X, Y, Z` (w metrach) każdego telefonu.
 
@@ -162,11 +194,14 @@ sudo systemctl enable --now wifi-diag-3d.service
 
 ## English Summary
 
-**WiFi Diag 3D** is a **100% passive, educational & diagnostic** 2D/3D Wi-Fi (2.4 / 5 GHz) and BLE mapping dashboard built with a lightweight **Python/Flask + SQLite** backend (`server/`) and a **Jetpack Compose Android node app** (`android-node/droidtriangulator/`).
+**WiFi Diag 3D** is a **100% passive, educational & diagnostic** 2D/3D Wi-Fi (2.4 / 5 GHz) and BLE mapping dashboard with a **Python/Flask + SQLite** server (`server/`) and a **Jetpack Compose Android node app** (`android-node/droidtriangulator/`).
 
-- **Hardware note:** You need **separate dedicated Android phones** (minimum 2 for `2-NODE` distance rings; 3–4 recommended at different heights for `2D`/`3D` trilateration), kept plugged into chargers/powerbanks. An optional **Atheros AR9271** USB adapter enables passive client visibility via `airodump-ng` CSV.
-- **Key features:** 2D Floor Plan ⇆ 3D Orbit canvas, right-click Isolate (`Dim`/`Hide`), 16 educational `ⓘ` popups with Wikipedia links (PL & EN), 14-step interactive Spotlight Tour, `⚙` Settings popover (Tour, PL/EN switch, 10-item section visibility toggles, Login+PIN auth using salted `PBKDF2-SHA256`), and low-battery alerts (`≤ 20%`).
-- **Passive only:** No frame injection, no deauth, no active probing against foreign networks.
+- **Required hardware & antenna:**
+  - **Option A (Phones only):** Linux/Orange Pi/Raspberry Pi server + **2–4 separate dedicated Android 8.0+ phones** (kept plugged in at different corners/heights).
+  - **Option B (Full passive monitor):** Same + USB monitor adapter with **`Atheros AR9271`** chipset (**Alfa AWUS036NHA** or **TP-Link TL-WN722N v1 ONLY** — v2/v3 use Realtek!) and an **omnidirectional 2.4 GHz `RP-SMA` antenna (2–5 dBi)**. Do **not** use a directional antenna for trilateration (it skews RSSI). `AR9271` covers 2.4 GHz; 5 GHz and BLE come from the Android phones (dual-band monitor alternative: `MT7612U`).
+- **New features:** Rotating **Compass Rose (`N/E/S/W`)** aligned via `north_offset_deg`, **GPS altitude (`m a.s.l.`) + barometric `Δz`**, and an **interactive Floor Plan & Objects Editor** in `⚙ Settings` (upload blueprint/sketch image, 2-point scale calibration, draw rooms/extruded 3D walls/objects, **attach phone photos to object pins**, JSON export/import).
+- **Full PL + EN UI** (230/230 keys), 16 `ⓘ` Wikipedia popups, 14-step Spotlight Tour, salted `PBKDF2-SHA256` PIN auth, low-battery alert (`≤ 20%`).
+- **100% passive:** No frame injection, no deauth, no active probing.
 
 ---
 

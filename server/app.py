@@ -12,15 +12,21 @@ import time
 from collections import deque
 from datetime import datetime
 from functools import wraps
-from flask import Flask, jsonify, make_response, render_template, request
+import re
+from flask import Flask, jsonify, make_response, render_template, request, send_from_directory
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # 8 MB upload cap
 
 BASE_DIR = os.environ.get("WIFI_DIAG_BASE_DIR", "/opt/wifi_diag_3d")
 DB_PATH = os.path.join(BASE_DIR, "diag.db")
+UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
 OPI_PRIMARY_CSV = os.environ.get("OPI_PRIMARY_CSV", "/opt/wifi_lab_panel/scan-01.csv")
 OPI_FALLBACK_PREFIX = os.path.join(BASE_DIR, "opi_scan")
 OPI_FALLBACK_CSV = OPI_FALLBACK_PREFIX + "-01.csv"
+
+ALLOWED_IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+SAFE_UPLOAD_RE = re.compile(r"^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$")
 
 OPI_NODE_ID = "OPI-AR9271"
 OBS_TTL_SEC = 90.0
@@ -219,6 +225,13 @@ def init_db():
                 expires_at REAL
             )
         """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS floorplan_data (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                json_data TEXT NOT NULL,
+                updated_at REAL
+            )
+        """)
         # Defaults
         c.execute("""
             INSERT OR IGNORE INTO node_configs(node_id, display_name, x, y, z, color, updated_at)
@@ -231,8 +244,151 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('opi_fallback_scan', '1')")
         c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('apt_width_m', '10.0')")
         c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('apt_depth_m', '6.5')")
+        c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('north_offset_deg', '0.0')")
+        c.execute(
+            "INSERT OR IGNORE INTO floorplan_data(id, json_data, updated_at) VALUES (1, ?, ?)",
+            (json.dumps(DEFAULT_FLOORPLAN), time.time()),
+        )
         conn.commit()
         conn.close()
+    os.makedirs(UPLOADS_DIR, exist_ok=True)
+
+DEFAULT_FLOORPLAN = {
+    "name": "Przykładowy plan",
+    "width_m": 10.0,
+    "depth_m": 6.5,
+    "ceiling_h_m": 2.4,
+    "north_offset_deg": 0.0,
+    "bg_image_url": "",
+    "bg_opacity": 0.45,
+    "rooms": [
+        {"name": "Balkon",   "fill": "rgba(14,165,233,0.22)", "stroke": "rgba(56,189,248,0.55)", "u0": 0.035, "v0": 1.000, "u1": 0.175, "v1": 1.200},
+        {"name": "Pokój 2",  "fill": "rgba(249,115,22,0.14)", "stroke": "", "u0": 0.000, "v0": 0.395, "u1": 0.665, "v1": 1.000},
+        {"name": "Pokój 3",  "fill": "rgba(234,179,8,0.13)",  "stroke": "", "u0": 0.665, "v0": 0.635, "u1": 1.000, "v1": 1.000},
+        {"name": "Łazienka", "fill": "rgba(234,179,8,0.11)",  "stroke": "", "u0": 0.735, "v0": 0.460, "u1": 1.000, "v1": 0.635},
+        {"name": "WC",       "fill": "rgba(234,179,8,0.10)",  "stroke": "", "u0": 0.735, "v0": 0.345, "u1": 1.000, "v1": 0.460},
+        {"name": "Kuchnia",  "fill": "rgba(234,179,8,0.13)",  "stroke": "", "u0": 0.735, "v0": 0.000, "u1": 1.000, "v1": 0.345},
+        {"name": "Pokój 1",  "fill": "rgba(234,179,8,0.13)",  "stroke": "", "u0": 0.000, "v0": 0.000, "u1": 0.735, "v1": 0.305},
+        {"name": "Korytarz", "fill": "rgba(59,130,246,0.22)", "stroke": "", "u0": 0.000, "v0": 0.305, "u1": 0.735, "v1": 0.395},
+        {"name": "",         "fill": "rgba(59,130,246,0.22)", "stroke": "", "u0": 0.665, "v0": 0.395, "u1": 0.735, "v1": 0.635},
+    ],
+    "walls": [
+        [0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0],
+        [0, 0.305, 0.735, 0.305],
+        [0.735, 0.0, 0.735, 0.635],
+        [0.735, 0.345, 1.0, 0.345],
+        [0.735, 0.460, 1.0, 0.460],
+        [0.665, 0.635, 1.0, 0.635],
+        [0, 0.395, 0.665, 0.395],
+        [0.665, 0.395, 0.665, 1.0],
+    ],
+    "objects": [],
+}
+
+def sanitize_floorplan(raw):
+    if not isinstance(raw, dict):
+        return dict(DEFAULT_FLOORPLAN)
+    def num(v, d, lo, hi):
+        try:
+            x = float(v)
+            if not math.isfinite(x):
+                return d
+            return max(lo, min(hi, x))
+        except (TypeError, ValueError):
+            return d
+    rooms = []
+    for r in (raw.get("rooms") or [])[:80]:
+        if not isinstance(r, dict):
+            continue
+        rooms.append({
+            "name": str(r.get("name") or "")[:36],
+            "fill": str(r.get("fill") or "rgba(59,130,246,0.16)")[:40],
+            "stroke": str(r.get("stroke") or "")[:40],
+            "u0": round(num(r.get("u0"), 0.0, -0.5, 1.5), 4),
+            "v0": round(num(r.get("v0"), 0.0, -0.5, 1.5), 4),
+            "u1": round(num(r.get("u1"), 0.3, -0.5, 1.5), 4),
+            "v1": round(num(r.get("v1"), 0.3, -0.5, 1.5), 4),
+        })
+    walls = []
+    for w in (raw.get("walls") or [])[:200]:
+        if not isinstance(w, (list, tuple)) or len(w) != 4:
+            continue
+        walls.append([round(num(w[i], 0.0, -0.5, 1.5), 4) for i in range(4)])
+    objects = []
+    for o in (raw.get("objects") or [])[:80]:
+        if not isinstance(o, dict):
+            continue
+        photo_url = str(o.get("photo_url") or "")[:120]
+        if photo_url and not photo_url.startswith("/api/uploads/"):
+            photo_url = ""
+        objects.append({
+            "id": str(o.get("id") or secrets.token_hex(4))[:20],
+            "kind": str(o.get("kind") or "note")[:20],
+            "name": str(o.get("name") or "")[:36],
+            "u": round(num(o.get("u"), 0.5, -0.5, 1.5), 4),
+            "v": round(num(o.get("v"), 0.5, -0.5, 1.5), 4),
+            "z": round(num(o.get("z"), 1.0, 0.0, 6.0), 2),
+            "photo_url": photo_url,
+            "note": str(o.get("note") or "")[:200],
+        })
+    bg_url = str(raw.get("bg_image_url") or "")[:120]
+    if bg_url and not bg_url.startswith("/api/uploads/"):
+        bg_url = ""
+    return {
+        "name": str(raw.get("name") or "Custom plan")[:50],
+        "width_m": round(num(raw.get("width_m"), 10.0, 1.0, 200.0), 2),
+        "depth_m": round(num(raw.get("depth_m"), 6.5, 1.0, 200.0), 2),
+        "ceiling_h_m": round(num(raw.get("ceiling_h_m"), 2.4, 1.5, 12.0), 2),
+        "north_offset_deg": round(num(raw.get("north_offset_deg"), 0.0, -360.0, 360.0) % 360.0, 1),
+        "bg_image_url": bg_url,
+        "bg_opacity": round(num(raw.get("bg_opacity"), 0.45, 0.05, 1.0), 2),
+        "rooms": rooms,
+        "walls": walls,
+        "objects": objects,
+    }
+
+def get_floorplan():
+    with db_lock:
+        conn = sqlite3.connect(DB_PATH)
+        row = conn.execute("SELECT json_data FROM floorplan_data WHERE id = 1").fetchone()
+        conn.close()
+    if not row:
+        return json.loads(json.dumps(DEFAULT_FLOORPLAN))
+    try:
+        return sanitize_floorplan(json.loads(row[0]))
+    except Exception:
+        return json.loads(json.dumps(DEFAULT_FLOORPLAN))
+
+def save_floorplan(fp):
+    clean = sanitize_floorplan(fp)
+    with db_lock:
+        conn = sqlite3.connect(DB_PATH)
+        conn.execute(
+            "INSERT INTO floorplan_data(id, json_data, updated_at) VALUES (1, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET json_data = excluded.json_data, updated_at = excluded.updated_at",
+            (json.dumps(clean), time.time()),
+        )
+        for k, v in (
+            ("apt_width_m", clean["width_m"]),
+            ("apt_depth_m", clean["depth_m"]),
+            ("north_offset_deg", clean["north_offset_deg"]),
+        ):
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (k, str(float(v))),
+            )
+        conn.commit()
+        conn.close()
+    return clean
+
+def _sniff_image_ext(head_bytes):
+    if head_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head_bytes.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head_bytes[:4] == b"RIFF" and head_bytes[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 def get_settings():
     defaults = {
@@ -243,6 +399,7 @@ def get_settings():
         "opi_fallback_scan": 1.0,
         "apt_width_m": 10.0,
         "apt_depth_m": 6.5,
+        "north_offset_deg": 0.0,
     }
     with db_lock:
         conn = sqlite3.connect(DB_PATH)
@@ -1062,6 +1219,7 @@ def api_ingest():
             "lat": node.get("lat"),
             "lon": node.get("lon"),
             "gps_accuracy_m": node.get("gpsAccuracyM"),
+            "alt_gps_m": node.get("altGpsM"),
             "has_barometer": bool(node.get("hasBarometer", False)),
             "pressure_hpa": node.get("pressureHpa"),
             "relative_alt_m": node.get("relativeAltM"),
@@ -1110,6 +1268,7 @@ def api_state():
                 "lat": rt.get("lat"),
                 "lon": rt.get("lon"),
                 "gps_accuracy_m": rt.get("gps_accuracy_m"),
+                "alt_gps_m": rt.get("alt_gps_m"),
                 "has_barometer": rt.get("has_barometer", False),
                 "pressure_hpa": rt.get("pressure_hpa"),
                 "relative_alt_m": rt.get("relative_alt_m"),
@@ -1285,6 +1444,7 @@ def api_state():
         "ts": now,
         "server_time": datetime.now().strftime("%H:%M:%S"),
         "settings": settings,
+        "floorplan": get_floorplan(),
         "nodes": nodes_out,
         "low_battery_nodes": low_battery_nodes,
         "aps": aps_out,
@@ -1365,7 +1525,7 @@ def api_nodes_config():
                 str(n.get("color") or "#22d3ee"),
                 time.time(),
             ))
-        for k in ("tx_ref_24", "tx_ref_5", "tx_ref_ble", "path_loss_n", "opi_fallback_scan", "apt_width_m", "apt_depth_m"):
+        for k in ("tx_ref_24", "tx_ref_5", "tx_ref_ble", "path_loss_n", "opi_fallback_scan", "apt_width_m", "apt_depth_m", "north_offset_deg"):
             if k in settings:
                 conn.execute(
                     "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -1374,6 +1534,63 @@ def api_nodes_config():
         conn.commit()
         conn.close()
     return jsonify({"ok": True})
+
+@app.route("/api/floorplan", methods=["GET"])
+@require_auth
+def api_floorplan_get():
+    return jsonify({"ok": True, "floorplan": get_floorplan(), "default_floorplan": DEFAULT_FLOORPLAN})
+
+@app.route("/api/floorplan", methods=["POST"])
+@require_auth
+def api_floorplan_save():
+    body = request.get_json(silent=True) or {}
+    saved = save_floorplan(body)
+    return jsonify({"ok": True, "floorplan": saved})
+
+@app.route("/api/floorplan/upload", methods=["POST"])
+@require_auth
+def api_floorplan_upload():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"ok": False, "error": "missing_file"}), 400
+    purpose = (request.form.get("purpose") or "object").strip().lower()
+    raw = f.read()
+    if not raw or len(raw) > 8 * 1024 * 1024:
+        return jsonify({"ok": False, "error": "invalid_size"}), 400
+    ext = _sniff_image_ext(raw[:16])
+    if ext not in ALLOWED_IMG_EXTS:
+        return jsonify({"ok": False, "error": "unsupported_format"}), 400
+    os.makedirs(UPLOADS_DIR, exist_ok=True)
+    if purpose == "bg":
+        fname = f"floorplan_bg_{secrets.token_hex(4)}{ext}"
+    else:
+        fname = f"obj_{secrets.token_hex(6)}{ext}"
+    path = os.path.join(UPLOADS_DIR, fname)
+    with open(path, "wb") as out:
+        out.write(raw)
+    url = f"/api/uploads/{fname}"
+    if purpose == "bg":
+        fp = get_floorplan()
+        fp["bg_image_url"] = url
+        fp = save_floorplan(fp)
+        return jsonify({"ok": True, "url": url, "floorplan": fp})
+    return jsonify({"ok": True, "url": url})
+
+@app.route("/api/floorplan/bg/clear", methods=["POST"])
+@require_auth
+def api_floorplan_bg_clear():
+    fp = get_floorplan()
+    fp["bg_image_url"] = ""
+    fp = save_floorplan(fp)
+    return jsonify({"ok": True, "floorplan": fp})
+
+@app.route("/api/uploads/<path:filename>", methods=["GET"])
+@require_auth
+def api_uploads_get(filename):
+    safe = os.path.basename(filename)
+    if safe != filename or not SAFE_UPLOAD_RE.match(safe):
+        return jsonify({"ok": False, "error": "invalid_filename"}), 400
+    return send_from_directory(UPLOADS_DIR, safe)
 
 @app.route("/api/alerts/clear", methods=["POST"])
 @require_auth

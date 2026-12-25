@@ -495,6 +495,83 @@
   .tour-play-btn.paused {
     background: rgba(245,158,11,0.18); border-color: #f59e0b; color: #fde68a;
   }
+  /* Custom Floor Plan Editor & Object Photo Lightbox */
+  .fp-modal-overlay {
+    position: fixed; inset: 0; z-index: 960;
+    background: rgba(4, 8, 18, 0.82); backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+  }
+  .fp-modal-overlay.hidden { display: none; }
+  .fp-modal {
+    width: min(1140px, 100%); max-height: 94vh;
+    display: flex; flex-direction: column;
+    background: #0d1526; border: 1px solid #334155; border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65); overflow: hidden;
+  }
+  .fp-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; background: #0f1b33; border-bottom: 1px solid var(--border);
+  }
+  .fp-hdr strong { font-size: 14px; color: #7ce8ff; }
+  .fp-body {
+    display: grid; grid-template-columns: 1fr 310px; gap: 12px;
+    padding: 12px; overflow: auto; flex: 1; min-height: 0;
+  }
+  @media (max-width: 900px) { .fp-body { grid-template-columns: 1fr; } }
+  .fp-canvas-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .fp-tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .fp-tools button { font-size: 11.5px; padding: 5px 9px; }
+  .fp-tools button.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 700; }
+  #fpCanvas {
+    width: 100%; height: 420px; border-radius: 10px;
+    background: #070d19; border: 1px solid #2b3c5e; cursor: crosshair; display: block;
+  }
+  .fp-hint {
+    font-size: 11px; color: #94a3b8; line-height: 1.45;
+    background: rgba(15,23,42,0.8); border: 1px solid #1f2e4a; border-radius: 8px; padding: 7px 10px;
+  }
+  .fp-help-box {
+    font-size: 11.5px; color: #cbd5e1; line-height: 1.5;
+    background: rgba(2,132,199,0.10); border: 1px solid rgba(56,189,248,0.35);
+    border-radius: 8px; padding: 9px 12px;
+  }
+  .fp-help-box ol { margin: 4px 0 0 18px; padding: 0; }
+  .fp-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .fp-card {
+    background: rgba(15,23,42,0.85); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .fp-card-title { font-size: 11.5px; font-weight: 700; color: #7ce8ff; letter-spacing: 0.2px; }
+  .fp-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fp-field label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 2px; }
+  .fp-field input, .fp-field select, .fp-field textarea {
+    width: 100%; background: #09101f; color: #e2e8f0; border: 1px solid #2b3c5e;
+    border-radius: 6px; padding: 4px 7px; font-size: 11.5px; box-sizing: border-box;
+  }
+  .fp-photo-preview {
+    width: 100%; max-height: 140px; object-fit: cover; border-radius: 7px;
+    border: 1px solid #334155; display: block;
+  }
+  .fp-ftr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 9px 14px; border-top: 1px solid var(--border); background: #0f1b33;
+  }
+  .obj-photo-card {
+    width: min(560px, 100%); background: #0d1526; border: 1px solid #334155;
+    border-radius: 12px; overflow: hidden; box-shadow: 0 22px 56px rgba(0,0,0,0.7);
+  }
+  .obj-photo-card img { width: 100%; max-height: 62vh; object-fit: contain; background: #050810; display: block; }
+  .obj-photo-meta { padding: 11px 14px; font-size: 12px; color: #cbd5e1; }
+  .btn-fp-open {
+    width: 100%; text-align: left; font-size: 11.5px; font-weight: 600;
+    background: rgba(14,165,233,0.14); border-color: rgba(56,189,248,0.45); color: #7dd3fc;
+  }
+  .btn-fp-open:hover { background: rgba(14,165,233,0.26); }
+  .alt-badge {
+    font-size: 10.5px; font-weight: 600; color: #a7f3d0;
+    background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35);
+    border-radius: 999px; padding: 2px 7px; white-space: nowrap;
+  }
 </style>
 </head>
 <body>
@@ -532,6 +609,10 @@
             <button id="langPl" class="active" onclick="setLang('pl')">PL</button>
             <button id="langEn" onclick="setLang('en')">EN</button>
           </div>
+        </div>
+        <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:5px;">
+          <span class="settings-row-lbl" data-i18n="settings_fp_lbl">Własny plan mieszkania</span>
+          <button type="button" class="btn-fp-open" onclick="toggleSettingsMenu(false); openFpEditor()" data-i18n="btn_open_fp_editor">🗺 Edytor planu / wgraj mapkę lub zdjęcia</button>
         </div>
         <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:4px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -796,9 +877,13 @@
         </div>
         <div class="field"><label data-i18n="lbl_apt_w">Szerokość mieszkania X [m]</label><input id="cfgAptW" type="number" step="0.1" min="2" max="40"></div>
         <div class="field"><label data-i18n="lbl_apt_d">Głębokość mieszkania Y [m]</label><input id="cfgAptD" type="number" step="0.1" min="2" max="40"></div>
+        <div class="field"><label data-i18n="lbl_north_deg">Obrót północy N [°]</label><input id="cfgNorthDeg" type="number" step="1" min="0" max="359"></div>
       </div>
-      <button class="primary" onclick="saveConfig()" data-i18n="btn_save_cfg">Zapisz konfigurację</button>
-      <span id="saveMsg" class="ok-msg"></span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="primary" onclick="saveConfig()" data-i18n="btn_save_cfg">Zapisz konfigurację</button>
+        <button type="button" onclick="openFpEditor()" data-i18n="btn_open_fp_editor_short">🗺 Edytuj plan mieszkania</button>
+        <span id="saveMsg" class="ok-msg"></span>
+      </div>
     </div>
   </div>
 </div>
@@ -837,6 +922,98 @@
       <span data-i18n="info_source">Podsumowanie edukacyjne (źródło: Wikipedia)</span>
       <a id="infoWikiLink" class="info-wiki" href="#" target="_blank" rel="noopener">Wikipedia ↗</a>
     </div>
+  </div>
+</div>
+
+<!-- Custom Floor Plan Editor Modal -->
+<div id="fpEditorModal" class="fp-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="fpModalTitle">
+  <div class="fp-modal">
+    <div class="fp-hdr">
+      <strong id="fpModalTitle" data-i18n="fp_title">🗺 Edytor planu mieszkania i obiektów</strong>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" onclick="toggleFpHelp()" data-i18n="fp_btn_help">? Instrukcja</button>
+        <button type="button" onclick="closeFpEditor()" data-i18n="info_close">✕ Zamknij</button>
+      </div>
+    </div>
+    <div class="fp-body">
+      <div class="fp-canvas-col">
+        <div id="fpHelpBox" class="fp-help-box hidden" data-i18n-html="fp_help_html"></div>
+        <div class="fp-tools" id="fpTools">
+          <button type="button" data-tool="select" class="active" onclick="setFpTool('select')" data-i18n="fp_tool_select">↖ Wybierz</button>
+          <button type="button" data-tool="wall" onclick="setFpTool('wall')" data-i18n="fp_tool_wall">▬ Ściana</button>
+          <button type="button" data-tool="room" onclick="setFpTool('room')" data-i18n="fp_tool_room">▭ Pokój</button>
+          <button type="button" data-tool="object" onclick="setFpTool('object')" data-i18n="fp_tool_obj">📍 Obiekt / foto</button>
+          <button type="button" data-tool="calibrate" onclick="setFpTool('calibrate')" data-i18n="fp_tool_cal">📏 Skala (2 pkt)</button>
+        </div>
+        <canvas id="fpCanvas" width="760" height="420"></canvas>
+        <div id="fpStatusHint" class="fp-hint" data-i18n="fp_hint_select">Kliknij ścianę, pokój lub obiekt, aby edytować albo usunąć.</div>
+      </div>
+      <div class="fp-side">
+        <div class="fp-card">
+          <div class="fp-card-title" data-i18n="fp_sec_bg">Tło: mapka / zdjęcie rzutu</div>
+          <input id="fpBgInput" type="file" accept="image/*" style="display:none" onchange="uploadFpBg(this)">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" onclick="document.getElementById('fpBgInput').click()" data-i18n="fp_btn_upload_bg">📷 Wgraj zdjęcie / mapkę</button>
+            <button type="button" class="danger" onclick="clearFpBg()" data-i18n="fp_btn_clear_bg">Usuń tło</button>
+          </div>
+          <div class="fp-field">
+            <label data-i18n="fp_lbl_opacity">Przezroczystość tła</label>
+            <input id="fpBgOpacity" type="range" min="0.1" max="1.0" step="0.05" value="0.45" oninput="fpDraft.bg_opacity = Number(this.value); drawFpEditor();">
+          </div>
+        </div>
+
+        <div class="fp-card">
+          <div class="fp-card-title" data-i18n="fp_sec_dims">Wymiary i północ</div>
+          <div class="fp-row2">
+            <div class="fp-field"><label data-i18n="fp_lbl_w">Szerokość W [m]</label><input id="fpWidth" type="number" step="0.1" min="1" max="200" onchange="fpDraft.width_m = Number(this.value)||10; drawFpEditor();"></div>
+            <div class="fp-field"><label data-i18n="fp_lbl_d">Głębokość D [m]</label><input id="fpDepth" type="number" step="0.1" min="1" max="200" onchange="fpDraft.depth_m = Number(this.value)||6.5; drawFpEditor();"></div>
+          </div>
+          <div class="fp-row2">
+            <div class="fp-field"><label data-i18n="fp_lbl_h">Sufit H [m]</label><input id="fpCeiling" type="number" step="0.1" min="1.5" max="12" onchange="fpDraft.ceiling_h_m = Number(this.value)||2.4;"></div>
+            <div class="fp-field"><label data-i18n="fp_lbl_north">Północ N [°]</label><input id="fpNorth" type="number" step="1" min="0" max="359" onchange="fpDraft.north_offset_deg = ((Number(this.value)||0)%360+360)%360; drawFpEditor();"></div>
+          </div>
+          <div class="fp-field">
+            <label data-i18n="fp_lbl_name">Nazwa planu</label>
+            <input id="fpPlanName" type="text" maxlength="50" onchange="fpDraft.name = this.value;">
+          </div>
+        </div>
+
+        <div class="fp-card" id="fpSelCard">
+          <div class="fp-card-title" data-i18n="fp_sec_sel">Wybrany element</div>
+          <div id="fpSelBody" class="muted" style="font-size:11px;" data-i18n="fp_sel_none">Nic nie zaznaczono.</div>
+        </div>
+
+        <div class="fp-card">
+          <div class="fp-card-title" data-i18n="fp_sec_presets">Presety i kopia JSON</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" onclick="loadFpPreset('default')" data-i18n="fp_btn_preset">Przykładowy plan</button>
+            <button type="button" onclick="loadFpPreset('empty')" data-i18n="fp_btn_empty">Wyczyść</button>
+            <button type="button" onclick="exportFpJson()" data-i18n="fp_btn_export">Eksport JSON</button>
+            <button type="button" onclick="document.getElementById('fpImportInput').click()" data-i18n="fp_btn_import">Import JSON</button>
+            <input id="fpImportInput" type="file" accept=".json,application/json" style="display:none" onchange="importFpJson(this)">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="fp-ftr">
+      <span id="fpSaveMsg" style="font-size:11.5px;color:#34d399;"></span>
+      <div style="display:flex;gap:8px;">
+        <button type="button" onclick="closeFpEditor()" data-i18n="info_close">✕ Zamknij</button>
+        <button type="button" class="primary" onclick="saveFpToServer()" data-i18n="fp_btn_save">💾 Zapisz plan na serwerze</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Object Photo Pin Lightbox -->
+<div id="objPhotoModal" class="fp-modal-overlay hidden" role="dialog" aria-modal="true" onclick="if(event.target===this)closeObjPhoto()">
+  <div class="obj-photo-card">
+    <div class="fp-hdr">
+      <strong id="objPhotoTitle"></strong>
+      <button type="button" onclick="closeObjPhoto()" data-i18n="info_close">✕ Zamknij</button>
+    </div>
+    <img id="objPhotoImg" src="" alt="">
+    <div id="objPhotoMeta" class="obj-photo-meta"></div>
   </div>
 </div>
 
@@ -1052,6 +1229,61 @@ const I18N = {
     canvas_controls: 'Przeciągnij: obrót / przesunięcie • Kółko: zoom • Klik: szczegóły • PPM: izoluj cel',
     settings_sections_lbl: 'Widok sekcji',
     sections_show_all: 'Pokaż wszystkie',
+    settings_fp_lbl: 'Własny plan mieszkania',
+    btn_open_fp_editor: '🗺 Edytor planu / wgraj mapkę lub zdjęcia',
+    btn_open_fp_editor_short: '🗺 Edytuj plan mieszkania',
+    lbl_north_deg: 'Obrót północy N [°]',
+    alt_msl: '{v} m n.p.m.',
+    alt_note_indoor: 'GPS (±{a} m w budynku)',
+    alt_overlay_label: 'Wysokość: {v} m n.p.m.',
+    alt_overlay_nodata: 'Wysokość: brak fixu GPS',
+    compass_n: 'N', compass_e: 'E', compass_s: 'S', compass_w: 'W',
+    fp_title: '🗺 Edytor planu mieszkania i obiektów',
+    fp_btn_help: '? Instrukcja',
+    fp_help_html: '<b>Jak zrobić własny plan w 60 sekund?</b><ol><li>Opcjonalnie wgraj <b>zdjęcie szkicu na kartce lub rzut mieszkania</b> (<i>Wgraj zdjęcie / mapkę</i>).</li><li>Kliknij <b>📏 Skala (2 pkt)</b>, zaznacz dwa końce znanej ściany i wpisz jej długość w metrach.</li><li>Narysuj <b>▬ Ściany</b> (w 3D urosną do wysokości sufitu), <b>▭ Pokoje</b> oraz <b>📍 Obiekty</b> (router, biurko, TV, drzwi...). Do każdego obiektu możesz dograć <b>zdjęcie z komórki</b>.</li><li>Ustaw kąt <b>Północ N [°]</b>, aby dopasować różę kierunków.</li><li>Kliknij <b>💾 Zapisz plan na serwerze</b> — plan zapisze się dla każdego użytkownika panelu.</li></ol>',
+    fp_tool_select: '↖ Wybierz',
+    fp_tool_wall: '▬ Ściana',
+    fp_tool_room: '▭ Pokój',
+    fp_tool_obj: '📍 Obiekt / foto',
+    fp_tool_cal: '📏 Skala (2 pkt)',
+    fp_hint_select: 'Kliknij ścianę, pokój lub obiekt, aby edytować albo usunąć.',
+    fp_hint_wall: 'Kliknij punkt początkowy ściany, potem końcowy (Shift = równo poziomo/pionowo).',
+    fp_hint_room: 'Kliknij pierwszy narożnik pokoju, potem przeciwległy.',
+    fp_hint_obj: 'Kliknij na planie, aby postawić obiekt (router, mebel, punkt ze zdjęciem z komórki).',
+    fp_hint_cal1: 'Kliknij PIERWSZY punkt znanej odległości na planie/zdjęciu.',
+    fp_hint_cal2: 'Kliknij DRUGI punkt znanej odległości, a następnie wpisz metry.',
+    fp_sec_bg: 'Tło: mapka / zdjęcie rzutu',
+    fp_btn_upload_bg: '📷 Wgraj zdjęcie / mapkę',
+    fp_btn_clear_bg: 'Usuń tło',
+    fp_lbl_opacity: 'Przezroczystość tła',
+    fp_sec_dims: 'Wymiary i północ',
+    fp_lbl_w: 'Szerokość W [m]',
+    fp_lbl_d: 'Głębokość D [m]',
+    fp_lbl_h: 'Sufit H [m]',
+    fp_lbl_north: 'Północ N [°]',
+    fp_lbl_name: 'Nazwa planu',
+    fp_sec_sel: 'Wybrany element',
+    fp_sel_none: 'Nic nie zaznaczono.',
+    fp_sec_presets: 'Presety i kopia JSON',
+    fp_btn_preset: 'Przykładowy plan',
+    fp_btn_empty: 'Wyczyść',
+    fp_btn_export: 'Eksport JSON',
+    fp_btn_import: 'Import JSON',
+    fp_btn_save: '💾 Zapisz plan na serwerze',
+    fp_saved_ok: 'Zapisano plan na serwerze!',
+    fp_saved_err: 'Błąd zapisu planu.',
+    fp_upload_ok: 'Zdjęcie wgrane!',
+    fp_upload_err: 'Nie udało się wgrać pliku (PNG/JPG/WebP, max 8 MB).',
+    fp_prompt_cal: 'Jaka jest rzeczywista odległość między tymi dwoma punktami (w metrach)?',
+    fp_prompt_room: 'Nazwa pokoju:',
+    fp_lbl_obj_kind: 'Typ obiektu',
+    fp_lbl_obj_name: 'Nazwa',
+    fp_lbl_obj_z: 'Wysokość Z [m]',
+    fp_lbl_obj_note: 'Notatka',
+    fp_btn_obj_photo: '📷 Zdjęcie z komórki / PC',
+    fp_btn_obj_photo_rm: 'Usuń zdjęcie',
+    fp_btn_delete: '🗑 Usuń element',
+    fp_obj_photo_hint: 'Kliknij obiekt na scenie, aby zobaczyć zdjęcie',
   },
   en: {
     badge_passive: '100% passive • port 5055',
@@ -1229,6 +1461,61 @@ const I18N = {
     canvas_controls: 'Drag: orbit / pan • Wheel: zoom • Click: details • Right-click: isolate',
     settings_sections_lbl: 'Screen sections',
     sections_show_all: 'Show all',
+    settings_fp_lbl: 'Custom floor plan',
+    btn_open_fp_editor: '🗺 Floor plan editor / upload map or photos',
+    btn_open_fp_editor_short: '🗺 Edit floor plan',
+    lbl_north_deg: 'North rotation N [°]',
+    alt_msl: '{v} m a.s.l.',
+    alt_note_indoor: 'GPS (±{a} m indoors)',
+    alt_overlay_label: 'Altitude: {v} m a.s.l.',
+    alt_overlay_nodata: 'Altitude: no GPS fix',
+    compass_n: 'N', compass_e: 'E', compass_s: 'S', compass_w: 'W',
+    fp_title: '🗺 Floor Plan & Objects Editor',
+    fp_btn_help: '? Guide',
+    fp_help_html: '<b>How to build your own plan in 60 seconds:</b><ol><li>Optionally upload a <b>photo of a paper sketch or blueprint</b> (<i>Upload photo / map</i>).</li><li>Select <b>📏 Scale (2 pts)</b>, click two ends of a known wall and enter its real length in meters.</li><li>Draw <b>▬ Walls</b> (extruded to ceiling height in 3D), <b>▭ Rooms</b>, and <b>📍 Objects</b> (router, desk, TV, door...). Attach a <b>phone photo</b> to any object.</li><li>Adjust <b>North N [°]</b> to align the compass rose.</li><li>Click <b>💾 Save plan to server</b> so every viewer sees your layout.</li></ol>',
+    fp_tool_select: '↖ Select',
+    fp_tool_wall: '▬ Wall',
+    fp_tool_room: '▭ Room',
+    fp_tool_obj: '📍 Object / photo',
+    fp_tool_cal: '📏 Scale (2 pts)',
+    fp_hint_select: 'Click a wall, room, or object to edit or delete it.',
+    fp_hint_wall: 'Click wall start point, then end point (Shift = horizontal/vertical snap).',
+    fp_hint_room: 'Click first corner of a room, then the opposite corner.',
+    fp_hint_obj: 'Click on the plan to place an object (router, furniture, photo pin).',
+    fp_hint_cal1: 'Click the FIRST point of a known distance on the plan/photo.',
+    fp_hint_cal2: 'Click the SECOND point of that distance, then enter meters.',
+    fp_sec_bg: 'Background: map / blueprint photo',
+    fp_btn_upload_bg: '📷 Upload photo / map',
+    fp_btn_clear_bg: 'Remove bg',
+    fp_lbl_opacity: 'Background opacity',
+    fp_sec_dims: 'Dimensions & North',
+    fp_lbl_w: 'Width W [m]',
+    fp_lbl_d: 'Depth D [m]',
+    fp_lbl_h: 'Ceiling H [m]',
+    fp_lbl_north: 'North N [°]',
+    fp_lbl_name: 'Plan name',
+    fp_sec_sel: 'Selected element',
+    fp_sel_none: 'Nothing selected.',
+    fp_sec_presets: 'Presets & JSON backup',
+    fp_btn_preset: 'Sample plan',
+    fp_btn_empty: 'Clear all',
+    fp_btn_export: 'Export JSON',
+    fp_btn_import: 'Import JSON',
+    fp_btn_save: '💾 Save plan to server',
+    fp_saved_ok: 'Floor plan saved to server!',
+    fp_saved_err: 'Failed to save floor plan.',
+    fp_upload_ok: 'Photo uploaded!',
+    fp_upload_err: 'Upload failed (PNG/JPG/WebP, max 8 MB).',
+    fp_prompt_cal: 'What is the real distance between these two points (meters)?',
+    fp_prompt_room: 'Room name:',
+    fp_lbl_obj_kind: 'Object type',
+    fp_lbl_obj_name: 'Name',
+    fp_lbl_obj_z: 'Height Z [m]',
+    fp_lbl_obj_note: 'Note',
+    fp_btn_obj_photo: '📷 Phone / PC photo',
+    fp_btn_obj_photo_rm: 'Remove photo',
+    fp_btn_delete: '🗑 Delete element',
+    fp_obj_photo_hint: 'Click object pin on scene to view photo',
   }
 };
 
@@ -2269,7 +2556,18 @@ function renderNodesStrip() {
     if (n.pitch_deg != null) extras.push(`Pitch: ${Math.round(n.pitch_deg)}°`);
     if (n.supports_rtt) extras.push('RTT');
     if (n.has_barometer && n.pressure_hpa) extras.push(`${Number(n.pressure_hpa).toFixed(1)} hPa`);
-    if (n.has_gps && n.lat != null) extras.push(`GPS ±${Math.round(n.gps_accuracy_m || 0)}m`);
+    if (n.has_barometer && n.relative_alt_m != null && Math.abs(Number(n.relative_alt_m)) > 0.05) {
+      const sgn = Number(n.relative_alt_m) >= 0 ? '+' : '';
+      extras.push(`Δz: ${sgn}${Number(n.relative_alt_m).toFixed(1)}m`);
+    }
+    if (n.has_gps && n.lat != null) {
+      const acc = Math.round(n.gps_accuracy_m || 0);
+      if (n.alt_gps_m != null && Number.isFinite(Number(n.alt_gps_m)) && Number(n.alt_gps_m) !== 0) {
+        extras.push(`<span class="alt-badge">⛰ ${Math.round(Number(n.alt_gps_m))} m n.p.m. (±${acc}m)</span>`);
+      } else {
+        extras.push(`GPS ±${acc}m`);
+      }
+    }
     if (n.ip) extras.push(n.ip);
     const batHtml = bat != null ? `
       <div class="bat-row">
@@ -2514,57 +2812,134 @@ function projectPoint(x, y, z, cx, cy, scale) {
   return { sx: cx + (rx * scale + panX) * k, sy: cy - (pz * scale - panY) * k, depth: py };
 }
 
+// Dynamic Floor Plan, Background Image Cache, Object Pins & Compass Rose
+const SAMPLE_FLOORPLAN = {
+  name: 'Przykładowy plan',
+  width_m: 10.0,
+  depth_m: 6.5,
+  ceiling_h_m: 2.4,
+  north_offset_deg: 0.0,
+  bg_image_url: '',
+  bg_opacity: 0.45,
+  rooms: [
+    { name: 'Balkon',   fill: 'rgba(14,165,233,0.22)', stroke: 'rgba(56,189,248,0.55)', u0: 0.035, v0: 1.000, u1: 0.175, v1: 1.200 },
+    { name: 'Pokój 2',  fill: 'rgba(249,115,22,0.14)', stroke: '', u0: 0.000, v0: 0.395, u1: 0.665, v1: 1.000 },
+    { name: 'Pokój 3',  fill: 'rgba(234,179,8,0.13)',  stroke: '', u0: 0.665, v0: 0.635, u1: 1.000, v1: 1.000 },
+    { name: 'Łazienka', fill: 'rgba(234,179,8,0.11)',  stroke: '', u0: 0.735, v0: 0.460, u1: 1.000, v1: 0.635 },
+    { name: 'WC',       fill: 'rgba(234,179,8,0.10)',  stroke: '', u0: 0.735, v0: 0.345, u1: 1.000, v1: 0.460 },
+    { name: 'Kuchnia',  fill: 'rgba(234,179,8,0.13)',  stroke: '', u0: 0.735, v0: 0.000, u1: 1.000, v1: 0.345 },
+    { name: 'Pokój 1',  fill: 'rgba(234,179,8,0.13)',  stroke: '', u0: 0.000, v0: 0.000, u1: 0.735, v1: 0.305 },
+    { name: 'Korytarz', fill: 'rgba(59,130,246,0.22)', stroke: '', u0: 0.000, v0: 0.305, u1: 0.735, v1: 0.395 },
+    { name: '',         fill: 'rgba(59,130,246,0.22)', stroke: '', u0: 0.665, v0: 0.395, u1: 0.735, v1: 0.635 },
+  ],
+  walls: [
+    [0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0],
+    [0, 0.305, 0.735, 0.305], [0.735, 0.0, 0.735, 0.635],
+    [0.735, 0.345, 1.0, 0.345], [0.735, 0.460, 1.0, 0.460],
+    [0.665, 0.635, 1.0, 0.635], [0, 0.395, 0.665, 0.395],
+    [0.665, 0.395, 0.665, 1.0],
+  ],
+  objects: [],
+};
+
+const OBJ_ICONS = {
+  router: '📡', desk: '🪑', tv: '📺', door: '🚪', window: '🪟',
+  kitchen: '🍳', pillar: '🧱', bed: '🛏', note: '📍',
+};
+
+const ROOM_COLORS = [
+  { label: 'Niebieski / Blue', fill: 'rgba(59,130,246,0.20)' },
+  { label: 'Pomarańcz / Orange', fill: 'rgba(249,115,22,0.16)' },
+  { label: 'Żółty / Yellow', fill: 'rgba(234,179,8,0.14)' },
+  { label: 'Zielony / Green', fill: 'rgba(16,185,129,0.16)' },
+  { label: 'Cyjan / Cyan', fill: 'rgba(14,165,233,0.20)' },
+  { label: 'Fiolet / Purple', fill: 'rgba(168,85,247,0.16)' },
+];
+
+const fpImgCache = {};
+function getCachedImg(url) {
+  if (!url) return null;
+  if (fpImgCache[url]) return fpImgCache[url];
+  const img = new Image();
+  img.onload = () => { if (typeof drawScene === 'function') drawScene(); if (typeof drawFpEditor === 'function' && !document.getElementById('fpEditorModal').classList.contains('hidden')) drawFpEditor(); };
+  img.src = url;
+  fpImgCache[url] = img;
+  return img;
+}
+
+function getActiveFloorplan() {
+  const fp = state && state.floorplan;
+  if (fp && Array.isArray(fp.walls) && Array.isArray(fp.rooms)) return fp;
+  return SAMPLE_FLOORPLAN;
+}
+
+function drawTexturedTri(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2) {
+  const denom = (sx1 - sx0) * (sy2 - sy0) - (sx2 - sx0) * (sy1 - sy0);
+  if (Math.abs(denom) < 1e-4) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(dx0, dy0); ctx.lineTo(dx1, dy1); ctx.lineTo(dx2, dy2); ctx.closePath();
+  ctx.clip();
+  const a = ((dx1 - dx0) * (sy2 - sy0) - (dx2 - dx0) * (sy1 - sy0)) / denom;
+  const b = ((dy1 - dy0) * (sy2 - sy0) - (dy2 - dy0) * (sy1 - sy0)) / denom;
+  const c = ((dx2 - dx0) * (sx1 - sx0) - (dx1 - dx0) * (sx2 - sx0)) / denom;
+  const d = ((dy2 - dy0) * (sx1 - sx0) - (dy1 - dy0) * (sx2 - sx0)) / denom;
+  const e = dx0 - a * sx0 - c * sy0;
+  const f = dy0 - b * sx0 - d * sy0;
+  ctx.transform(a, b, c, d, e, f);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+let hitObjects = [];
+
 function drawApartmentFloorPlan(ctx, cx, cy, scale, avgX, avgY) {
-  const W = Number(state?.settings?.apt_width_m) || 10.0;
-  const D = Number(state?.settings?.apt_depth_m) || 6.5;
-  const H = 2.4; // ceiling height in 3D view
+  const fp = getActiveFloorplan();
+  const W = Number(fp.width_m || state?.settings?.apt_width_m) || 10.0;
+  const D = Number(fp.depth_m || state?.settings?.apt_depth_m) || 6.5;
+  const H = Number(fp.ceiling_h_m) || 2.4;
   const P = (u, v, z = 0) => projectPoint(u * W - avgX, v * D - avgY, z, cx, cy, scale);
 
-  // Room floor polygons (normalized 0..1 matching user's exact sketch)
-  const rooms = [
-    { name: 'Balkon',   fill: 'rgba(14,165,233,0.22)', stroke: 'rgba(56,189,248,0.55)', u0: 0.035, v0: 1.000, u1: 0.175, v1: 1.200 },
-    { name: 'Pokój 2',  fill: 'rgba(249,115,22,0.14)', stroke: null, u0: 0.000, v0: 0.395, u1: 0.665, v1: 1.000 },
-    { name: 'Pokój 3',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.665, v0: 0.635, u1: 1.000, v1: 1.000 },
-    { name: 'Łazienka', fill: 'rgba(234,179,8,0.11)',  stroke: null, u0: 0.735, v0: 0.460, u1: 1.000, v1: 0.635 },
-    { name: 'WC',       fill: 'rgba(234,179,8,0.10)',  stroke: null, u0: 0.735, v0: 0.345, u1: 1.000, v1: 0.460 },
-    { name: 'Kuchnia',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.735, v0: 0.000, u1: 1.000, v1: 0.345 },
-    { name: 'Pokój 1',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.000, v0: 0.000, u1: 0.735, v1: 0.305 },
-    // L-shaped blue corridor
-    { name: 'Korytarz', fill: 'rgba(59,130,246,0.22)', stroke: null, u0: 0.000, v0: 0.305, u1: 0.735, v1: 0.395 },
-    { name: '',         fill: 'rgba(59,130,246,0.22)', stroke: null, u0: 0.665, v0: 0.395, u1: 0.735, v1: 0.635 },
-  ];
+  // Optional uploaded background image (blueprint / sketch photo)
+  if (fp.bg_image_url) {
+    const img = getCachedImg(fp.bg_image_url);
+    if (img && img.complete && img.naturalWidth > 0) {
+      const pBL = P(0, 0, 0), pBR = P(1, 0, 0), pTL = P(0, 1, 0), pTR = P(1, 1, 0);
+      ctx.save();
+      ctx.globalAlpha = Number(fp.bg_opacity ?? 0.45);
+      if (viewMode === '2d') {
+        const x0 = Math.min(pBL.sx, pTL.sx), y0 = Math.min(pTL.sy, pTR.sy);
+        ctx.drawImage(img, x0, y0, Math.abs(pBR.sx - pBL.sx), Math.abs(pBL.sy - pTL.sy));
+      } else {
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        drawTexturedTri(ctx, img, 0, ih, iw, ih, iw, 0, pBL.sx, pBL.sy, pBR.sx, pBR.sy, pTR.sx, pTR.sy);
+        drawTexturedTri(ctx, img, 0, ih, iw, 0, 0, 0, pBL.sx, pBL.sy, pTR.sx, pTR.sy, pTL.sx, pTL.sy);
+      }
+      ctx.restore();
+    }
+  }
 
-  rooms.forEach(r => {
+  // Rooms
+  (fp.rooms || []).forEach(r => {
     const p1 = P(r.u0, r.v0, 0), p2 = P(r.u1, r.v0, 0), p3 = P(r.u1, r.v1, 0), p4 = P(r.u0, r.v1, 0);
     ctx.beginPath();
     ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.lineTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.sy);
     ctx.closePath();
-    ctx.fillStyle = r.fill;
+    ctx.fillStyle = r.fill || 'rgba(59,130,246,0.16)';
     ctx.fill();
     if (r.stroke) { ctx.strokeStyle = r.stroke; ctx.lineWidth = 1.4; ctx.stroke(); }
     if (r.name) {
       const mid = P((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, 0);
       ctx.font = '600 10px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = r.name === 'Balkon' ? 'rgba(125,211,252,0.85)' : r.name === 'Korytarz' ? 'rgba(147,197,253,0.85)' : 'rgba(226,232,240,0.62)';
+      ctx.fillStyle = r.name === 'Balkon' ? 'rgba(125,211,252,0.85)' : r.name === 'Korytarz' ? 'rgba(147,197,253,0.85)' : 'rgba(226,232,240,0.68)';
       ctx.fillText((I18N[lang].rooms && I18N[lang].rooms[r.name]) || r.name, mid.sx, mid.sy + 3);
       ctx.textAlign = 'left';
     }
   });
 
-  // Red walls: [u1, v1, u2, v2]
-  const walls = [
-    [0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0], // outer
-    [0, 0.305, 0.735, 0.305],     // Pokój 1 top
-    [0.735, 0.0, 0.735, 0.635],   // Kuchnia/WC/Łazienka left wall
-    [0.735, 0.345, 1.0, 0.345],   // Kuchnia / WC
-    [0.735, 0.460, 1.0, 0.460],   // WC / Łazienka
-    [0.665, 0.635, 1.0, 0.635],   // Łazienka / Pokój 3
-    [0, 0.395, 0.665, 0.395],     // Pokój 2 bottom
-    [0.665, 0.395, 0.665, 1.0],   // Pokój 2 / Pokój 3 & corridor
-  ];
-
-  // In 3D mode draw subtle translucent extruded red wall faces
+  // Walls (extruded in 3D)
+  const walls = fp.walls || [];
   if (viewMode === '3d') {
     walls.forEach(([u1, v1, u2, v2]) => {
       const a = P(u1, v1, 0), b = P(u2, v2, 0), c = P(u2, v2, H), d = P(u1, v1, H);
@@ -2579,7 +2954,6 @@ function drawApartmentFloorPlan(ctx, cx, cy, scale, avgX, avgY) {
     });
   }
 
-  // Crisp base red wall lines
   ctx.strokeStyle = 'rgba(239,68,68,0.88)';
   ctx.lineWidth = viewMode === '2d' ? 3.2 : 2.2;
   ctx.lineCap = 'round';
@@ -2588,38 +2962,183 @@ function drawApartmentFloorPlan(ctx, cx, cy, scale, avgX, avgY) {
     ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
   });
 
-  // Green windows & doors: [u1, v1, u2, v2, z0, z1]
-  const openings = [
-    [0.045, 1.000, 0.165, 1.000, 0.0, 2.1], // Drzwi balkonowe / duże okno (Balkon)
-    [0.180, 1.000, 0.530, 1.000, 0.9, 2.1], // Okno podwójne (Pokój 2)
-    [0.745, 1.000, 0.850, 1.000, 0.9, 2.1], // Okno pojedyncze (Pokój 3)
-    [0.150, 0.000, 0.670, 0.000, 0.9, 2.1], // Okno podwójne (Pokój 1)
-    [0.830, 0.000, 0.940, 0.000, 0.9, 2.1], // Okno pojedyncze (Kuchnia)
-    [0.000, 0.305, 0.000, 0.395, 0.0, 2.0], // Drzwi główne
-    [0.580, 0.395, 0.625, 0.395, 0.0, 2.0], // Drzwi Pokój 2
-    [0.645, 0.305, 0.695, 0.305, 0.0, 2.0], // Drzwi Pokój 1
-    [0.675, 0.635, 0.725, 0.635, 0.0, 2.0], // Drzwi Pokój 3
-    [0.735, 0.510, 0.735, 0.590, 0.0, 2.0], // Drzwi Łazienka
-    [0.735, 0.365, 0.735, 0.435, 0.0, 2.0], // Drzwi WC
-  ];
-  openings.forEach(([u1, v1, u2, v2, z0, z1]) => {
+  // Draw sample openings only when using the built-in default layout
+  const isSample = fp.name === 'Przykładowy plan' && walls.length === 11;
+  if (isSample) {
+    const openings = [
+      [0.045, 1.000, 0.165, 1.000, 0.0, 2.1],
+      [0.180, 1.000, 0.530, 1.000, 0.9, 2.1],
+      [0.745, 1.000, 0.850, 1.000, 0.9, 2.1],
+      [0.150, 0.000, 0.670, 0.000, 0.9, 2.1],
+      [0.830, 0.000, 0.940, 0.000, 0.9, 2.1],
+      [0.000, 0.305, 0.000, 0.395, 0.0, 2.0],
+      [0.580, 0.395, 0.625, 0.395, 0.0, 2.0],
+      [0.645, 0.305, 0.695, 0.305, 0.0, 2.0],
+      [0.675, 0.635, 0.725, 0.635, 0.0, 2.0],
+      [0.735, 0.510, 0.735, 0.590, 0.0, 2.0],
+      [0.735, 0.365, 0.735, 0.435, 0.0, 2.0],
+    ];
+    openings.forEach(([u1, v1, u2, v2, z0, z1]) => {
+      if (viewMode === '3d') {
+        const a = P(u1, v1, z0), b = P(u2, v2, z0), c = P(u2, v2, z1), d = P(u1, v1, z1);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(34,197,94,0.28)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(74,222,128,0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        const a = P(u1, v1, 0), b = P(u2, v2, 0);
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 5.0;
+        ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      }
+    });
+  }
+
+  // Custom placed objects & photo pins
+  hitObjects = [];
+  (fp.objects || []).forEach(obj => {
+    const p = P(obj.u, obj.v, Number(obj.z) || 0.8);
     if (viewMode === '3d') {
-      const a = P(u1, v1, z0), b = P(u2, v2, z0), c = P(u2, v2, z1), d = P(u1, v1, z1);
+      const f = P(obj.u, obj.v, 0);
+      ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(f.sx, f.sy); ctx.lineTo(p.sx, p.sy); ctx.stroke();
+    }
+    const hasPhoto = !!obj.photo_url;
+    ctx.beginPath();
+    ctx.fillStyle = hasPhoto ? 'rgba(14,165,233,0.32)' : 'rgba(15,23,42,0.82)';
+    ctx.strokeStyle = hasPhoto ? '#38bdf8' : '#64748b';
+    ctx.lineWidth = hasPhoto ? 1.8 : 1.2;
+    ctx.arc(p.sx, p.sy, 11, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(OBJ_ICONS[obj.kind] || '📍', p.sx, p.sy + 4);
+    if (hasPhoto) {
       ctx.beginPath();
-      ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(34,197,94,0.28)';
+      ctx.fillStyle = '#38bdf8';
+      ctx.arc(p.sx + 9, p.sy - 9, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(74,222,128,0.85)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    } else {
-      const a = P(u1, v1, 0), b = P(u2, v2, 0);
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = 5.0;
-      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+    if (obj.name) {
+      ctx.font = '600 9.5px sans-serif';
+      ctx.fillStyle = hasPhoto ? '#bae6fd' : '#cbd5e1';
+      ctx.fillText(obj.name.slice(0, 18), p.sx, p.sy + 21);
+    }
+    ctx.textAlign = 'left';
+    if (hasPhoto || obj.note) {
+      hitObjects.push({ obj, x: p.sx, y: p.sy, r: 14 });
     }
   });
+}
+
+function drawCompassAndAltOverlay(ctx, w, h) {
+  const fp = getActiveFloorplan();
+  const northDeg = Number(fp.north_offset_deg ?? state?.settings?.north_offset_deg ?? 0) || 0;
+  const nRad = northDeg * Math.PI / 180;
+  const nx = Math.sin(nRad), ny = Math.cos(nRad);
+  const ex = Math.cos(nRad), ey = -Math.sin(nRad);
+
+  // Project unit direction vectors using same projection as main scene (without pan!)
+  const savedPanX = panX, savedPanY = panY;
+  panX = 0; panY = 0;
+  const o = projectPoint(0, 0, 0, 0, 0, 100);
+  const pN = projectPoint(nx, ny, 0, 0, 0, 100);
+  const pE = projectPoint(ex, ey, 0, 0, 0, 100);
+  panX = savedPanX; panY = savedPanY;
+
+  const r = 28;
+  const rx = w - 48, ry = 48;
+  ctx.save();
+  ctx.beginPath();
+  ctx.fillStyle = 'rgba(7,12,24,0.80)';
+  ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.arc(rx, ry, r + 5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  const unitVec = (p) => {
+    const dx = p.sx - o.sx, dy = p.sy - o.sy;
+    const L = Math.hypot(dx, dy) || 1;
+    return [dx / L, dy / L];
+  };
+  const [dnx, dny] = unitVec(pN);
+  const [dex, dey] = unitVec(pE);
+
+  // Subtle E-W axis
+  ctx.strokeStyle = 'rgba(148,163,184,0.38)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(rx - dex * (r - 8), ry - dey * (r - 8));
+  ctx.lineTo(rx + dex * (r - 8), ry + dey * (r - 8));
+  ctx.stroke();
+
+  // South tail (slate)
+  ctx.beginPath();
+  ctx.moveTo(rx - dnx * (r - 8), ry - dny * (r - 8));
+  ctx.lineTo(rx + dex * 4, ry + dey * 4);
+  ctx.lineTo(rx - dex * 4, ry - dey * 4);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(148,163,184,0.55)';
+  ctx.fill();
+
+  // North arrow (bright red)
+  ctx.beginPath();
+  ctx.moveTo(rx + dnx * (r - 8), ry + dny * (r - 8));
+  ctx.lineTo(rx + dex * 5, ry + dey * 5);
+  ctx.lineTo(rx - dex * 5, ry - dey * 5);
+  ctx.closePath();
+  ctx.fillStyle = '#ef4444';
+  ctx.fill();
+
+  // Labels N / E / S / W
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fca5a5';
+  ctx.fillText(t('compass_n'), rx + dnx * (r - 1), ry + dny * (r - 1));
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(t('compass_s'), rx - dnx * (r - 1), ry - dny * (r - 1));
+  ctx.fillText(t('compass_e'), rx + dex * (r - 1), ry + dey * (r - 1));
+  ctx.fillText(t('compass_w'), rx - dex * (r - 1), ry - dey * (r - 1));
+
+  if (northDeg !== 0) {
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText(`${Math.round(northDeg)}°`, rx, ry + r + 14);
+  }
+  ctx.restore();
+
+  // Altitude pill (median m a.s.l. from online nodes with GPS fix)
+  const alts = (state?.nodes || [])
+    .filter(n => n.has_gps && n.alt_gps_m != null && Number.isFinite(Number(n.alt_gps_m)) && Number(n.alt_gps_m) !== 0)
+    .map(n => Number(n.alt_gps_m))
+    .sort((a, b) => a - b);
+  let altTxt = t('alt_overlay_nodata');
+  let altColor = '#94a3b8';
+  if (alts.length) {
+    const mid = alts.length % 2 ? alts[(alts.length - 1) / 2] : (alts[alts.length / 2 - 1] + alts[alts.length / 2]) / 2;
+    altTxt = `⛰ ${t('alt_overlay_label', { v: Math.round(mid) })}`;
+    altColor = '#6ee7b7';
+  }
+  ctx.save();
+  ctx.font = '600 10.5px sans-serif';
+  const tw = ctx.measureText(altTxt).width;
+  ctx.fillStyle = 'rgba(7,12,24,0.78)';
+  ctx.strokeStyle = alts.length ? 'rgba(16,185,129,0.42)' : 'rgba(71,85,105,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(12, 12, tw + 16, 22, 11);
+  else ctx.rect(12, 12, tw + 16, 22);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = altColor;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(altTxt, 20, 23);
+  ctx.restore();
 }
 
 function drawScene() {
@@ -2889,6 +3408,9 @@ function drawScene() {
     ctx.fillText(n.display_name, p.sx + 11, p.sy + 4);
     if (layoutMode === 'rad') return;
   });
+
+  // Always draw rotating compass rose & altitude badge on top
+  drawCompassAndAltOverlay(ctx, w, h);
 }
 
 function findHitPoint(mx, my) {
@@ -2918,9 +3440,11 @@ function findHitPoint(mx, my) {
   cv.addEventListener('mousemove', e => {
     if (dragging) return;
     const rect = cv.getBoundingClientRect();
-    const hp = findHitPoint(e.clientX - rect.left, e.clientY - rect.top);
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const hp = findHitPoint(mx, my);
+    const ho = !hp ? hitObjects.find(o => Math.hypot(mx - o.x, my - o.y) <= o.r) : null;
     const nextHover = hp ? hp.key : null;
-    cv.style.cursor = nextHover ? 'default' : 'grab';
+    cv.style.cursor = nextHover ? 'default' : (ho ? 'pointer' : 'grab');
     if (nextHover !== hoveredKey) {
       hoveredKey = nextHover;
       drawScene();
@@ -2947,8 +3471,11 @@ function findHitPoint(mx, my) {
   cv.addEventListener('click', e => {
     if (moved) return;
     const rect = cv.getBoundingClientRect();
-    const best = findHitPoint(e.clientX - rect.left, e.clientY - rect.top);
-    if (best) selectTarget(best.key);
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const best = findHitPoint(mx, my);
+    if (best) { selectTarget(best.key); return; }
+    const ho = hitObjects.find(o => Math.hypot(mx - o.x, my - o.y) <= o.r);
+    if (ho) openObjPhoto(ho.obj);
   });
   cv.addEventListener('contextmenu', e => {
     e.preventDefault();
@@ -3030,6 +3557,8 @@ function renderNodeConfigForm() {
   document.getElementById('cfgFallback').value = s.opi_fallback_scan >= 0.5 ? '1' : '0';
   document.getElementById('cfgAptW').value = s.apt_width_m || 10.0;
   document.getElementById('cfgAptD').value = s.apt_depth_m || 6.5;
+  const nd = document.getElementById('cfgNorthDeg');
+  if (nd) nd.value = Math.round(Number(s.north_offset_deg || 0));
   document.getElementById('nodeCfgTbody').innerHTML = state.nodes.map((n, i) => `
     <tr data-nid="${esc(n.node_id)}">
       <td class="mono">${esc(n.node_id)}</td>
@@ -3062,6 +3591,7 @@ async function saveConfig() {
     opi_fallback_scan: parseFloat(document.getElementById('cfgFallback').value),
     apt_width_m: parseFloat(document.getElementById('cfgAptW').value) || 10.0,
     apt_depth_m: parseFloat(document.getElementById('cfgAptD').value) || 6.5,
+    north_offset_deg: ((parseFloat(document.getElementById('cfgNorthDeg').value) || 0) % 360 + 360) % 360,
   };
   const res = await fetch('/api/nodes/config', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3681,6 +4211,10 @@ window.addEventListener('resize', () => { if (tourActive) positionTourOverlay();
 window.addEventListener('scroll', () => { if (tourActive) positionTourOverlay(); }, { passive: true });
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const pm = document.getElementById('objPhotoModal');
+    if (pm && !pm.classList.contains('hidden')) { closeObjPhoto(); return; }
+    const fm = document.getElementById('fpEditorModal');
+    if (fm && !fm.classList.contains('hidden')) { closeFpEditor(); return; }
     const im = document.getElementById('infoModal');
     if (im && !im.classList.contains('hidden')) { closeInfo(); return; }
     const menu = document.getElementById('settingsMenu');
@@ -3693,6 +4227,516 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') { tourAutoPlay = false; tourPrev(); }
   else if (e.key === ' ') { e.preventDefault(); toggleTourAutoPlay(); }
 });
+
+// ============================================================================
+// Custom Floor Plan Editor & Object Photo Lightbox
+// ============================================================================
+let fpDraft = JSON.parse(JSON.stringify(SAMPLE_FLOORPLAN));
+let fpTool = 'select';
+let fpPending = null; // first click for wall / room / calibrate
+let fpSelected = null; // { type: 'wall'|'room'|'object', idx: number }
+let fpHoverUV = null;
+
+function openObjPhoto(obj) {
+  if (!obj) return;
+  document.getElementById('objPhotoTitle').textContent = `${OBJ_ICONS[obj.kind] || '📍'} ${obj.name || obj.kind}`;
+  const img = document.getElementById('objPhotoImg');
+  if (obj.photo_url) { img.src = obj.photo_url; img.style.display = 'block'; }
+  else { img.removeAttribute('src'); img.style.display = 'none'; }
+  const fp = getActiveFloorplan();
+  const xm = ((Number(obj.u) || 0) * (Number(fp.width_m) || 10)).toFixed(1);
+  const ym = ((Number(obj.v) || 0) * (Number(fp.depth_m) || 6.5)).toFixed(1);
+  const zm = (Number(obj.z) || 0).toFixed(1);
+  document.getElementById('objPhotoMeta').innerHTML =
+    `<div><b>(${xm}, ${ym}, ${zm}) m</b></div>${obj.note ? `<div style="margin-top:4px;color:#e2e8f0;">${esc(obj.note)}</div>` : ''}`;
+  document.getElementById('objPhotoModal').classList.remove('hidden');
+}
+
+function closeObjPhoto() {
+  document.getElementById('objPhotoModal').classList.add('hidden');
+}
+
+function toggleFpHelp() {
+  document.getElementById('fpHelpBox').classList.toggle('hidden');
+}
+
+function openFpEditor() {
+  fpDraft = JSON.parse(JSON.stringify(getActiveFloorplan()));
+  fpPending = null;
+  fpSelected = null;
+  syncFpInputs();
+  document.getElementById('fpSaveMsg').textContent = '';
+  document.getElementById('fpEditorModal').classList.remove('hidden');
+  setFpTool('select');
+  renderFpSelPanel();
+  drawFpEditor();
+}
+
+function closeFpEditor() {
+  document.getElementById('fpEditorModal').classList.add('hidden');
+}
+
+function syncFpInputs() {
+  document.getElementById('fpBgOpacity').value = fpDraft.bg_opacity ?? 0.45;
+  document.getElementById('fpWidth').value = fpDraft.width_m ?? 10.0;
+  document.getElementById('fpDepth').value = fpDraft.depth_m ?? 6.5;
+  document.getElementById('fpCeiling').value = fpDraft.ceiling_h_m ?? 2.4;
+  document.getElementById('fpNorth').value = Math.round(fpDraft.north_offset_deg ?? 0);
+  document.getElementById('fpPlanName').value = fpDraft.name ?? '';
+}
+
+function setFpTool(tool) {
+  fpTool = tool;
+  fpPending = null;
+  document.querySelectorAll('#fpTools button').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+  const hintMap = {
+    select: 'fp_hint_select',
+    wall: 'fp_hint_wall',
+    room: 'fp_hint_room',
+    object: 'fp_hint_obj',
+    calibrate: 'fp_hint_cal1',
+  };
+  document.getElementById('fpStatusHint').textContent = t(hintMap[tool] || 'fp_hint_select');
+  drawFpEditor();
+}
+
+function fpCanvasTransform(cv) {
+  const w = cv.clientWidth || 760, h = cv.clientHeight || 420;
+  const W = Number(fpDraft.width_m) || 10, D = Number(fpDraft.depth_m) || 6.5;
+  const pad = 34;
+  const scale = Math.min((w - pad * 2) / W, (h - pad * 2) / D);
+  const ox = (w - W * scale) / 2;
+  const oy = h - (h - D * scale) / 2;
+  const toScreen = (u, v) => ({ x: ox + u * W * scale, y: oy - v * D * scale });
+  const toUV = (sx, sy) => ({ u: (sx - ox) / (W * scale), v: (oy - sy) / (D * scale) });
+  return { w, h, W, D, scale, ox, oy, toScreen, toUV };
+}
+
+function snapUV(u, v) {
+  return { u: Math.round(u * 40) / 40, v: Math.round(v * 40) / 40 };
+}
+
+function drawFpEditor() {
+  const cv = document.getElementById('fpCanvas');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const { w, h, W, D, toScreen } = fpCanvasTransform(cv);
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(100,130,180,0.16)';
+  ctx.lineWidth = 1;
+  for (let xm = 0; xm <= Math.ceil(W); xm++) {
+    const a = toScreen(xm / W, 0), b = toScreen(xm / W, 1);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for (let ym = 0; ym <= Math.ceil(D); ym++) {
+    const a = toScreen(0, ym / D), b = toScreen(1, ym / D);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+
+  // Border box [0..1]
+  const pBL = toScreen(0, 0), pTR = toScreen(1, 1);
+  ctx.strokeStyle = 'rgba(56,189,248,0.35)';
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(pBL.x, pTR.y, pTR.x - pBL.x, pBL.y - pTR.y);
+  ctx.setLineDash([]);
+
+  // Background image
+  if (fpDraft.bg_image_url) {
+    const img = getCachedImg(fpDraft.bg_image_url);
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = Number(fpDraft.bg_opacity ?? 0.45);
+      ctx.drawImage(img, pBL.x, pTR.y, pTR.x - pBL.x, pBL.y - pTR.y);
+      ctx.restore();
+    }
+  }
+
+  // Rooms
+  (fpDraft.rooms || []).forEach((r, idx) => {
+    const a = toScreen(r.u0, r.v1), b = toScreen(r.u1, r.v0);
+    const sel = fpSelected && fpSelected.type === 'room' && fpSelected.idx === idx;
+    ctx.fillStyle = r.fill || 'rgba(59,130,246,0.18)';
+    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.strokeStyle = sel ? '#38bdf8' : 'rgba(148,163,184,0.35)';
+    ctx.lineWidth = sel ? 2.5 : 1;
+    ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    if (r.name) {
+      ctx.fillStyle = '#e2e8f0'; ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(r.name, (a.x + b.x) / 2, (a.y + b.y) / 2 + 4);
+      ctx.textAlign = 'left';
+    }
+  });
+
+  // Walls
+  (fpDraft.walls || []).forEach((wl, idx) => {
+    const a = toScreen(wl[0], wl[1]), b = toScreen(wl[2], wl[3]);
+    const sel = fpSelected && fpSelected.type === 'wall' && fpSelected.idx === idx;
+    ctx.strokeStyle = sel ? '#38bdf8' : '#ef4444';
+    ctx.lineWidth = sel ? 5 : 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  });
+
+  // Objects
+  (fpDraft.objects || []).forEach((obj, idx) => {
+    const p = toScreen(obj.u, obj.v);
+    const sel = fpSelected && fpSelected.type === 'object' && fpSelected.idx === idx;
+    ctx.beginPath();
+    ctx.fillStyle = sel ? 'rgba(56,189,248,0.45)' : 'rgba(15,23,42,0.88)';
+    ctx.strokeStyle = sel ? '#fff' : (obj.photo_url ? '#38bdf8' : '#64748b');
+    ctx.lineWidth = sel ? 2.5 : 1.6;
+    ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(OBJ_ICONS[obj.kind] || '📍', p.x, p.y + 5);
+    if (obj.photo_url) {
+      ctx.beginPath(); ctx.fillStyle = '#38bdf8';
+      ctx.arc(p.x + 10, p.y - 10, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (obj.name) {
+      ctx.font = '600 10px sans-serif'; ctx.fillStyle = '#f8fafc';
+      ctx.fillText(obj.name.slice(0, 18), p.x, p.y + 22);
+    }
+    ctx.textAlign = 'left';
+  });
+
+  // Pending preview (wall / room / calibration)
+  if (fpPending && fpHoverUV) {
+    const a = toScreen(fpPending.u, fpPending.v);
+    const b = toScreen(fpHoverUV.u, fpHoverUV.v);
+    ctx.save();
+    ctx.strokeStyle = fpTool === 'calibrate' ? '#fbbf24' : '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    if (fpTool === 'room') {
+      ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    } else {
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(a.x, a.y, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Mini North indicator
+  const nRad = (Number(fpDraft.north_offset_deg) || 0) * Math.PI / 180;
+  const rx = w - 28, ry = 28;
+  ctx.beginPath(); ctx.fillStyle = 'rgba(7,12,24,0.85)'; ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+  ctx.arc(rx, ry, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + Math.sin(nRad) * 13, ry - Math.cos(nRad) * 13);
+  ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('N', rx + Math.sin(nRad) * 17, ry - Math.cos(nRad) * 17 + 3);
+  ctx.textAlign = 'left';
+}
+
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-6) return Math.hypot(px - x1, py - y1);
+  const tt = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+  return Math.hypot(px - (x1 + tt * dx), py - (y1 + tt * dy));
+}
+
+function renderFpSelPanel() {
+  const box = document.getElementById('fpSelBody');
+  if (!box) return;
+  if (!fpSelected) { box.innerHTML = `<span class="muted">${esc(t('fp_sel_none'))}</span>`; return; }
+  if (fpSelected.type === 'wall') {
+    const wl = fpDraft.walls[fpSelected.idx];
+    if (!wl) { fpSelected = null; renderFpSelPanel(); return; }
+    const len = Math.hypot((wl[2] - wl[0]) * fpDraft.width_m, (wl[3] - wl[1]) * fpDraft.depth_m).toFixed(2);
+    box.innerHTML = `<div><b>▬ ${esc(t('fp_tool_wall'))}</b> (${len} m)</div>
+      <button type="button" class="danger" style="margin-top:6px;width:100%;" onclick="deleteFpSelected()">${esc(t('fp_btn_delete'))}</button>`;
+  } else if (fpSelected.type === 'room') {
+    const r = fpDraft.rooms[fpSelected.idx];
+    if (!r) { fpSelected = null; renderFpSelPanel(); return; }
+    const opts = ROOM_COLORS.map(c => `<option value="${c.fill}" ${r.fill === c.fill ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+    box.innerHTML = `
+      <div class="fp-field"><label>${esc(t('fp_lbl_obj_name'))}</label>
+        <input type="text" value="${esc(r.name)}" oninput="fpDraft.rooms[${fpSelected.idx}].name=this.value; drawFpEditor();"></div>
+      <div class="fp-field" style="margin-top:5px;"><label>Kolor / Color</label>
+        <select onchange="fpDraft.rooms[${fpSelected.idx}].fill=this.value; drawFpEditor();">${opts}</select></div>
+      <button type="button" class="danger" style="margin-top:7px;width:100%;" onclick="deleteFpSelected()">${esc(t('fp_btn_delete'))}</button>`;
+  } else if (fpSelected.type === 'object') {
+    const o = fpDraft.objects[fpSelected.idx];
+    if (!o) { fpSelected = null; renderFpSelPanel(); return; }
+    const kindOpts = Object.keys(OBJ_ICONS).map(k => `<option value="${k}" ${o.kind === k ? 'selected' : ''}>${OBJ_ICONS[k]} ${k}</option>`).join('');
+    const photoHtml = o.photo_url
+      ? `<img class="fp-photo-preview" src="${esc(o.photo_url)}" alt="">
+         <button type="button" style="font-size:10.5px;" onclick="fpDraft.objects[${fpSelected.idx}].photo_url=''; renderFpSelPanel(); drawFpEditor();">${esc(t('fp_btn_obj_photo_rm'))}</button>`
+      : '';
+    box.innerHTML = `
+      <div class="fp-row2">
+        <div class="fp-field"><label>${esc(t('fp_lbl_obj_kind'))}</label>
+          <select onchange="fpDraft.objects[${fpSelected.idx}].kind=this.value; drawFpEditor();">${kindOpts}</select></div>
+        <div class="fp-field"><label>${esc(t('fp_lbl_obj_z'))}</label>
+          <input type="number" step="0.1" min="0" max="6" value="${Number(o.z)||1}" onchange="fpDraft.objects[${fpSelected.idx}].z=Number(this.value)||0;"></div>
+      </div>
+      <div class="fp-field" style="margin-top:4px;"><label>${esc(t('fp_lbl_obj_name'))}</label>
+        <input type="text" maxlength="36" value="${esc(o.name)}" oninput="fpDraft.objects[${fpSelected.idx}].name=this.value; drawFpEditor();"></div>
+      <div class="fp-field" style="margin-top:4px;"><label>${esc(t('fp_lbl_obj_note'))}</label>
+        <textarea rows="2" maxlength="200" oninput="fpDraft.objects[${fpSelected.idx}].note=this.value;">${esc(o.note||'')}</textarea></div>
+      <input id="fpObjPhotoInput" type="file" accept="image/*" style="display:none" onchange="uploadObjPhoto(this, ${fpSelected.idx})">
+      <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px;">
+        <button type="button" onclick="document.getElementById('fpObjPhotoInput').click()">${esc(t('fp_btn_obj_photo'))}</button>
+        ${photoHtml}
+        <button type="button" class="danger" onclick="deleteFpSelected()">${esc(t('fp_btn_delete'))}</button>
+      </div>`;
+  }
+}
+
+function deleteFpSelected() {
+  if (!fpSelected) return;
+  if (fpSelected.type === 'wall') fpDraft.walls.splice(fpSelected.idx, 1);
+  else if (fpSelected.type === 'room') fpDraft.rooms.splice(fpSelected.idx, 1);
+  else if (fpSelected.type === 'object') fpDraft.objects.splice(fpSelected.idx, 1);
+  fpSelected = null;
+  renderFpSelPanel();
+  drawFpEditor();
+}
+
+(function initFpCanvasEvents() {
+  const cv = document.getElementById('fpCanvas');
+  if (!cv) return;
+  cv.addEventListener('mousemove', e => {
+    const rect = cv.getBoundingClientRect();
+    const { toUV } = fpCanvasTransform(cv);
+    let uv = toUV(e.clientX - rect.left, e.clientY - rect.top);
+    uv = fpTool === 'calibrate' ? uv : snapUV(uv.u, uv.v);
+    if (e.shiftKey && fpPending && fpTool === 'wall') {
+      if (Math.abs(uv.u - fpPending.u) > Math.abs(uv.v - fpPending.v)) uv.v = fpPending.v;
+      else uv.u = fpPending.u;
+    }
+    fpHoverUV = uv;
+    if (fpPending) drawFpEditor();
+  });
+  cv.addEventListener('click', e => {
+    const rect = cv.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const { toScreen, toUV } = fpCanvasTransform(cv);
+    let uv = toUV(mx, my);
+    if (fpTool !== 'calibrate') uv = snapUV(uv.u, uv.v);
+    if (e.shiftKey && fpPending && fpTool === 'wall') {
+      if (Math.abs(uv.u - fpPending.u) > Math.abs(uv.v - fpPending.v)) uv.v = fpPending.v;
+      else uv.u = fpPending.u;
+    }
+    if (fpTool === 'select') {
+      let found = null;
+      (fpDraft.objects || []).forEach((o, i) => {
+        const p = toScreen(o.u, o.v);
+        if (Math.hypot(mx - p.x, my - p.y) <= 14) found = { type: 'object', idx: i };
+      });
+      if (!found) {
+        (fpDraft.walls || []).forEach((wl, i) => {
+          const a = toScreen(wl[0], wl[1]), b = toScreen(wl[2], wl[3]);
+          if (distToSeg(mx, my, a.x, a.y, b.x, b.y) <= 8) found = { type: 'wall', idx: i };
+        });
+      }
+      if (!found) {
+        (fpDraft.rooms || []).forEach((r, i) => {
+          const a = toScreen(r.u0, r.v0), b = toScreen(r.u1, r.v1);
+          const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+          if (mx >= x0 && mx <= x1 && my >= y0 && my <= y1) found = { type: 'room', idx: i };
+        });
+      }
+      fpSelected = found;
+      renderFpSelPanel();
+      drawFpEditor();
+    } else if (fpTool === 'wall') {
+      if (!fpPending) { fpPending = uv; }
+      else {
+        fpDraft.walls.push([fpPending.u, fpPending.v, uv.u, uv.v]);
+        fpPending = null;
+        fpSelected = { type: 'wall', idx: fpDraft.walls.length - 1 };
+        renderFpSelPanel();
+      }
+      drawFpEditor();
+    } else if (fpTool === 'room') {
+      if (!fpPending) { fpPending = uv; }
+      else {
+        const name = prompt(t('fp_prompt_room'), lang === 'en' ? 'Room' : 'Pokój') || '';
+        fpDraft.rooms.push({
+          name, fill: ROOM_COLORS[fpDraft.rooms.length % ROOM_COLORS.length].fill, stroke: '',
+          u0: Math.min(fpPending.u, uv.u), v0: Math.min(fpPending.v, uv.v),
+          u1: Math.max(fpPending.u, uv.u), v1: Math.max(fpPending.v, uv.v),
+        });
+        fpPending = null;
+        fpSelected = { type: 'room', idx: fpDraft.rooms.length - 1 };
+        renderFpSelPanel();
+      }
+      drawFpEditor();
+    } else if (fpTool === 'object') {
+      fpDraft.objects = fpDraft.objects || [];
+      fpDraft.objects.push({
+        id: Math.random().toString(16).slice(2, 10),
+        kind: 'router',
+        name: lang === 'en' ? 'Point' : 'Punkt',
+        u: Math.max(0, Math.min(1, uv.u)),
+        v: Math.max(0, Math.min(1, uv.v)),
+        z: 1.0,
+        photo_url: '',
+        note: '',
+      });
+      fpSelected = { type: 'object', idx: fpDraft.objects.length - 1 };
+      setFpTool('select');
+      renderFpSelPanel();
+      drawFpEditor();
+    } else if (fpTool === 'calibrate') {
+      if (!fpPending) {
+        fpPending = uv;
+        document.getElementById('fpStatusHint').textContent = t('fp_hint_cal2');
+      } else {
+        const rawDist = prompt(t('fp_prompt_cal'), '5.0');
+        const realM = parseFloat(String(rawDist || '').replace(',', '.'));
+        const curM = Math.hypot((uv.u - fpPending.u) * fpDraft.width_m, (uv.v - fpPending.v) * fpDraft.depth_m);
+        if (realM > 0.1 && curM > 0.05) {
+          const factor = realM / curM;
+          fpDraft.width_m = Math.max(1, Math.min(200, Math.round(fpDraft.width_m * factor * 10) / 10));
+          fpDraft.depth_m = Math.max(1, Math.min(200, Math.round(fpDraft.depth_m * factor * 10) / 10));
+          syncFpInputs();
+        }
+        fpPending = null;
+        setFpTool('select');
+      }
+      drawFpEditor();
+    }
+  });
+})();
+
+async function uploadFpBg(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('purpose', 'bg');
+  const msg = document.getElementById('fpSaveMsg');
+  try {
+    const res = await fetch('/api/floorplan/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'err');
+    fpDraft.bg_image_url = data.url;
+    getCachedImg(data.url);
+    msg.style.color = '#34d399';
+    msg.textContent = t('fp_upload_ok');
+    drawFpEditor();
+  } catch (e) {
+    msg.style.color = '#f87171';
+    msg.textContent = t('fp_upload_err');
+  }
+}
+
+async function clearFpBg() {
+  fpDraft.bg_image_url = '';
+  try { await fetch('/api/floorplan/bg/clear', { method: 'POST' }); } catch (e) {}
+  drawFpEditor();
+}
+
+async function uploadObjPhoto(input, idx) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f || !fpDraft.objects[idx]) return;
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('purpose', 'object');
+  const msg = document.getElementById('fpSaveMsg');
+  try {
+    const res = await fetch('/api/floorplan/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'err');
+    fpDraft.objects[idx].photo_url = data.url;
+    getCachedImg(data.url);
+    msg.style.color = '#34d399';
+    msg.textContent = t('fp_upload_ok');
+    renderFpSelPanel();
+    drawFpEditor();
+  } catch (e) {
+    msg.style.color = '#f87171';
+    msg.textContent = t('fp_upload_err');
+  }
+}
+
+function loadFpPreset(kind) {
+  if (kind === 'default') {
+    const keepBg = fpDraft.bg_image_url;
+    fpDraft = JSON.parse(JSON.stringify(SAMPLE_FLOORPLAN));
+    fpDraft.bg_image_url = keepBg;
+  } else {
+    fpDraft = {
+      name: lang === 'en' ? 'My layout' : 'Mój plan',
+      width_m: Number(fpDraft.width_m) || 10.0,
+      depth_m: Number(fpDraft.depth_m) || 6.5,
+      ceiling_h_m: Number(fpDraft.ceiling_h_m) || 2.4,
+      north_offset_deg: Number(fpDraft.north_offset_deg) || 0,
+      bg_image_url: fpDraft.bg_image_url || '',
+      bg_opacity: Number(fpDraft.bg_opacity) || 0.45,
+      rooms: [], walls: [], objects: [],
+    };
+  }
+  fpSelected = null;
+  syncFpInputs();
+  renderFpSelPanel();
+  drawFpEditor();
+}
+
+function exportFpJson() {
+  const blob = new Blob([JSON.stringify(fpDraft, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'wifi-diag-floorplan.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
+function importFpJson(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const obj = JSON.parse(String(rd.result || '{}'));
+      if (!Array.isArray(obj.walls) || !Array.isArray(obj.rooms)) return;
+      fpDraft = obj;
+      fpSelected = null;
+      syncFpInputs();
+      renderFpSelPanel();
+      drawFpEditor();
+    } catch (e) {}
+  };
+  rd.readAsText(f);
+}
+
+async function saveFpToServer() {
+  const msg = document.getElementById('fpSaveMsg');
+  try {
+    const res = await fetch('/api/floorplan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fpDraft),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error('save_failed');
+    if (state) {
+      state.floorplan = data.floorplan;
+      state.settings.apt_width_m = data.floorplan.width_m;
+      state.settings.apt_depth_m = data.floorplan.depth_m;
+      state.settings.north_offset_deg = data.floorplan.north_offset_deg;
+    }
+    msg.style.color = '#34d399';
+    msg.textContent = t('fp_saved_ok');
+    drawScene();
+  } catch (e) {
+    msg.style.color = '#f87171';
+    msg.textContent = t('fp_saved_err');
+  }
+}
 
 applyStaticI18n();
 applySectionVisibility();
