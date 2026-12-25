@@ -114,7 +114,8 @@ flowchart LR
 ```text
 wifi-diag-3d/
 ├── server/
-│   ├── app.py                   # Backend Flask + SQLite + auth PIN + trilateracja + /api/floorplan + uploads
+│   ├── app.py                   # Backend Flask + SQLite + auth PIN + trilateration + /api/floorplan + uploads
+│   ├── schema.sql               # Reference SQLite 3 schema (tables, index, default seed values)
 │   ├── templates/index.html     # Interfejs WWW (Canvas 2D/3D, kompas, edytor planu, i18n PL/EN, Tour, Settings)
 │   ├── requirements.txt         # Zależności Python (flask>=3.0.0)
 │   └── wifi-diag-3d.service     # Przykładowa usługa systemd dla Linux / Orange Pi
@@ -202,6 +203,100 @@ sudo systemctl enable --now wifi-diag-3d.service
 - **New features:** Rotating **Compass Rose (`N/E/S/W`)** aligned via `north_offset_deg`, **GPS altitude (`m a.s.l.`) + barometric `Δz`**, and an **interactive Floor Plan & Objects Editor** in `⚙ Settings` (upload blueprint/sketch image, 2-point scale calibration, draw rooms/extruded 3D walls/objects, **attach phone photos to object pins**, JSON export/import).
 - **Full PL + EN UI** (230/230 keys), 16 `ⓘ` Wikipedia popups, 14-step Spotlight Tour, salted `PBKDF2-SHA256` PIN auth, low-battery alert (`≤ 20%`).
 - **100% passive:** No frame injection, no deauth, no active probing.
+
+---
+
+## Database Schema & Automation Logic (SQLite 3)
+
+WiFi Diag 3D uses a self-contained **SQLite 3** database (`diag.db` inside `WIFI_DIAG_BASE_DIR`) with **7 tables**, **1 composite index**, and **zero external DB dependencies**. It runs entirely in its own database file with no shared tables or coupling to any other services on the host. The standalone SQL DDL is available in [`server/schema.sql`](server/schema.sql).
+
+### Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    node_configs ||--o{ rssi_history : "logs RSSI samples (logical node_id)"
+    auth_users ||--o{ auth_sessions : "owns active cookies (logical username)"
+
+    node_configs {
+        TEXT node_id PK
+        TEXT display_name
+        REAL x
+        REAL y
+        REAL z
+        TEXT color
+        REAL updated_at
+    }
+
+    settings {
+        TEXT key PK
+        TEXT value
+    }
+
+    rssi_history {
+        INTEGER id PK
+        REAL ts
+        TEXT target_key
+        TEXT node_id
+        INTEGER rssi
+    }
+
+    alerts {
+        INTEGER id PK
+        REAL ts
+        TEXT level
+        TEXT kind
+        TEXT message
+        TEXT bssid
+    }
+
+    auth_users {
+        INTEGER id PK "CHECK id = 1"
+        TEXT username
+        TEXT pin_salt
+        TEXT pin_hash
+        REAL updated_at
+    }
+
+    auth_sessions {
+        TEXT token PK
+        TEXT username
+        REAL created_at
+        REAL expires_at
+    }
+
+    floorplan_data {
+        INTEGER id PK "CHECK id = 1"
+        TEXT json_data
+        REAL updated_at
+    }
+```
+
+### Tables & Constraints
+
+| Table | Primary Key / Constraints | Index | Purpose |
+|---|---|---|---|
+| `node_configs` | `node_id` (PK) | — | Node names, colors, and `(x, y, z)` coordinates in meters. Defaults with `OPI-AR9271` at `(0, 0, 1.0)`. |
+| `settings` | `key` (PK) | — | Path-loss & layout key–value store (`tx_ref_24`, `tx_ref_5`, `tx_ref_ble`, `path_loss_n`, `opi_fallback_scan`, `apt_width_m`, `apt_depth_m`, `north_offset_deg`). |
+| `rssi_history` | `id` (PK, `AUTOINCREMENT`) | `idx_hist_key_ts(target_key, ts)` | Rolling 24-hour RSSI time-series for sparkline charts (`WIFI:<BSSID>` / `BLE:<MAC>`). |
+| `alerts` | `id` (PK, `AUTOINCREMENT`) | — | Event log with `level` (`info` / `warn` / `danger`) and `kind`. |
+| `auth_users` | `id` (PK, `CHECK (id = 1)`) | — | Singleton admin account storing salted `PBKDF2-SHA256` PIN hash. |
+| `auth_sessions` | `token` (PK) | — | Active 30-day session tokens backing `HttpOnly; SameSite=Lax` cookies. |
+| `floorplan_data` | `id` (PK, `CHECK (id = 1)`) | — | Singleton JSON document holding dimensions, `north_offset_deg`, background image URL/opacity, `rooms[]`, `walls[]`, and `objects[]` (with phone `photo_url` pins). Uploaded images live on disk under `WIFI_DIAG_BASE_DIR/uploads/`. |
+
+### Application-Layer Automation (No SQL Triggers)
+
+This project intentionally defines **no SQLite `CREATE TRIGGER` statements**. All retention rules, alert triggers, and consistency updates execute explicitly in Python under a thread lock (`db_lock`) for transparent debugging and low SD-card write amplification on SBCs:
+
+| Mechanism | Rule / Trigger Condition | Behavior |
+|---|---|---|
+| **RSSI Sampling & Retention** | `HISTORY_MIN_INTERVAL_SEC = 15 s` per `(target_key, node_id)` | Throttles writes; runs periodic pruning (`int(now) % 60 < 5`) to delete rows older than `HISTORY_RETENTION_SEC = 86400 s` (24 h). |
+| **Alert Table Cap** | Every `push_alert()` call | Keeps only the latest `MAX_ALERTS = 150` rows (`DELETE ... WHERE id NOT IN (...)`). |
+| **`NEW_AP` (`info`)** | First observation of a new `BSSID` (after the first seen AP) | Logs new Wi-Fi access point detection. |
+| **`OPEN_AP` (`warn`)** | New `BSSID` advertising `OPN` (no encryption) | Highlights unencrypted network in Alerts log. |
+| **`TWIN_SSID` (`warn`)** | Known `SSID` broadcast from a previously unseen `BSSID` | Flags possible mesh node, multi-AP setup, or rogue clone. |
+| **`LOW_BAT` (`danger`)** | Node `battery_pct <= 20` (hysteresis reset at `>= 25`) | Emits alert once per discharge cycle and surfaces red UI warning banner. |
+| **Session Hygiene** | Session creation / logout / credential update | Purges expired tokens (`expires_at <= now`) on login; deletes the active token on logout; invalidates all other sessions and syncs `username` on credential/PIN change. |
+| **Atomic Upserts** | `INSERT ... ON CONFLICT DO UPDATE` | Keeps `apt_width_m`, `apt_depth_m`, and `north_offset_deg` synchronized between `floorplan_data` and `settings`. |
 
 ---
 
