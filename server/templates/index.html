@@ -1,0 +1,3704 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Diag 3D — Pasywny skaner RF</title>
+<style>
+  :root {
+    --bg: #080d18;
+    --bg-elev: #0f172a;
+    --card: #131c31;
+    --card-2: #18233c;
+    --border: #24324f;
+    --text: #e2e8f0;
+    --muted: #8ea0be;
+    --cyan: #00d4ff;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --violet: #a855f7;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    background: linear-gradient(90deg, #0b1324, #0f1b33);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+  }
+  .dot.offline { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .dot.paused { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: 0.3px; }
+  .badge-passive {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 99px;
+    background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4);
+  }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  button, select, input {
+    background: var(--card-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 10px; font-size: 12px; outline: none;
+  }
+  button { cursor: pointer; transition: 0.15s; }
+  button:hover { border-color: var(--cyan); background: #1e2d4d; }
+  button.active { background: rgba(0,212,255,0.18); border-color: var(--cyan); color: #7ce8ff; font-weight: 600; }
+  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+  button.primary:hover { background: #0369a1; }
+  button.danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 14px 18px 40px; }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .kpi .lbl { color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+  .kpi .val { font-size: 20px; font-weight: 700; }
+  .kpi .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 1020px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .panel-hdr {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border);
+    background: rgba(15,23,42,0.7);
+  }
+  .panel-hdr h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .canvas-box { position: relative; width: 100%; height: 420px; background: #070b14; }
+  canvas#scene { width: 100%; height: 100%; display: block; cursor: grab; }
+  .canvas-hint {
+    position: absolute; bottom: 8px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; pointer-events: none;
+    font-size: 11px; color: #7e93b4; gap: 10px; flex-wrap: wrap;
+  }
+  .focus-hud {
+    position: absolute; top: 10px; left: 10px; z-index: 20;
+    display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    background: rgba(11, 18, 32, 0.92); border: 1px solid #22d3ee;
+    border-radius: 99px; padding: 4px 10px; font-size: 11px; color: #e0f2fe;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5); backdrop-filter: blur(6px);
+  }
+  .focus-hud strong { color: #7ce8ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .focus-hud button {
+    padding: 2px 7px; font-size: 10.5px; border-radius: 99px;
+    background: rgba(148,163,184,0.14); border: 1px solid rgba(148,163,184,0.3); color: #cbd5e1;
+  }
+  .focus-hud button.active { background: rgba(34,211,238,0.24); border-color: #22d3ee; color: #e0f2fe; font-weight: 700; }
+  .focus-hud button.clear { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+  .info-i {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 15px; height: 15px; margin-left: 4px; padding: 0;
+    border-radius: 50%; border: 1px solid rgba(34,211,238,0.55);
+    background: rgba(34,211,238,0.12); color: #7ce8ff;
+    font: italic 700 10px/1 Georgia, 'Times New Roman', serif;
+    cursor: pointer; vertical-align: middle; flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  }
+  .info-i:hover { background: #22d3ee; color: #06101f; transform: scale(1.12); }
+  .info-overlay {
+    position: fixed; inset: 0; z-index: 9600;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(3, 7, 18, 0.72); backdrop-filter: blur(5px);
+  }
+  .info-card {
+    width: min(460px, 100%); max-height: 82vh; overflow-y: auto;
+    background: rgba(11, 18, 32, 0.98); border: 1px solid #22d3ee;
+    border-radius: 14px; padding: 16px 18px;
+    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.75), 0 0 26px rgba(34, 211, 238, 0.18);
+  }
+  .info-hdr {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding-bottom: 9px; margin-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .info-hdr h3 { margin: 0; font-size: 15px; color: #f8fafc; line-height: 1.3; }
+  .info-body { font-size: 13px; line-height: 1.55; color: #dbeafe; }
+  .info-body p { margin: 0 0 9px; }
+  .info-body ul { margin: 4px 0 8px 18px; padding: 0; }
+  .info-body li { margin-bottom: 4px; color: #cbd5e1; }
+  .info-body code, .info-body b { color: #7ce8ff; }
+  .info-body .tip-box {
+    margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    background: rgba(16,185,129,0.1); border-left: 3px solid #10b981; color: #d1fae5;
+  }
+  .info-ftr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--muted);
+  }
+  .info-wiki {
+    color: #7ce8ff; text-decoration: none; font-weight: 600;
+    padding: 4px 9px; border-radius: 6px;
+    border: 1px solid rgba(34,211,238,0.4); background: rgba(34,211,238,0.1);
+  }
+  .info-wiki:hover { background: rgba(34,211,238,0.22); }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .sw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  .inspector-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 420px; }
+  .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; font-size: 12px; }
+  .kv .k { color: var(--muted); font-size: 10px; }
+  .kv .v { font-weight: 600; word-break: break-all; }
+  .spark-box { background: #090f1d; border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+  .spark-box canvas { width: 100%; height: 110px; display: block; }
+  .obs-list { display: flex; flex-direction: column; gap: 5px; }
+  .obs-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 5px 8px; border-radius: 6px; background: var(--bg-elev); border: 1px solid var(--border);
+    font-size: 11px;
+  }
+
+  .nodes-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 10px; margin-bottom: 14px;
+  }
+  .node-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    border-left: 3px solid var(--cyan);
+  }
+  .node-card.off { opacity: 0.6; }
+  .node-card.low-bat {
+    border-color: rgba(239,68,68,0.85);
+    border-left: 4px solid #ef4444 !important;
+    background: linear-gradient(135deg, rgba(127,29,29,0.34), var(--card));
+    animation: batPulse 1.8s ease-in-out infinite;
+  }
+  .bat-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    background: rgba(127,29,29,0.42);
+    border: 1px solid #ef4444; border-left: 5px solid #ef4444;
+    border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
+    color: #fecaca; font-size: 13px; font-weight: 600;
+    animation: batPulse 1.8s ease-in-out infinite;
+  }
+  .bat-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; }
+  .bat-bar { flex: 1; height: 7px; border-radius: 99px; background: #1e293b; overflow: hidden; }
+  .bat-bar > i { display: block; height: 100%; border-radius: 99px; transition: width 0.3s; }
+  @keyframes batPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.35); }
+    50% { box-shadow: 0 0 14px 1px rgba(239,68,68,0.45); }
+  }
+  .node-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 4px; }
+  .node-meta { font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tab-body { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(36,50,79,0.65); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; cursor: pointer; user-select: none; background: rgba(15,23,42,0.5); }
+  th:hover { color: var(--cyan); }
+  tr.row-click { cursor: pointer; }
+  tr.row-click:hover { background: rgba(0,212,255,0.06); }
+  tr.row-sel { background: rgba(0,212,255,0.14); }
+  .pill {
+    display: inline-block; padding: 2px 6px; border-radius: 5px; font-size: 10px; font-weight: 700;
+    border: 1px solid transparent;
+  }
+  .p-wpa3 { background: rgba(16,185,129,0.15); color: #34d399; border-color: rgba(16,185,129,0.4); }
+  .p-wpa2 { background: rgba(0,212,255,0.13); color: #67e8f9; border-color: rgba(0,212,255,0.35); }
+  .p-wpa { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: rgba(245,158,11,0.4); }
+  .p-opn { background: rgba(239,68,68,0.16); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+  .p-24 { background: rgba(59,130,246,0.15); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
+  .p-5 { background: rgba(168,85,247,0.16); color: #d8b4fe; border-color: rgba(168,85,247,0.45); }
+  .p-6 { background: rgba(245,158,11,0.16); color: #fde68a; border-color: rgba(245,158,11,0.45); }
+  .p-rtt { background: rgba(16,185,129,0.2); color: #6ee7b7; border-color: rgba(16,185,129,0.5); }
+  .bar-bg { width: 64px; height: 7px; border-radius: 4px; background: #1f2937; display: inline-block; overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .switch-wrap {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 99px;
+    padding: 3px 9px; font-size: 11px; cursor: pointer; user-select: none;
+  }
+  .switch-wrap span.sw-lbl { color: var(--muted); transition: 0.15s; }
+  .switch-wrap span.sw-lbl.on { color: #7ce8ff; font-weight: 700; }
+  .switch {
+    position: relative; width: 32px; height: 17px; display: inline-block;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .slider {
+    position: absolute; inset: 0; background: #334155; border-radius: 99px; transition: 0.18s;
+  }
+  .switch .slider:before {
+    content: ""; position: absolute; width: 13px; height: 13px; left: 2px; top: 2px;
+    background: #e2e8f0; border-radius: 50%; transition: 0.18s;
+  }
+  .switch input:checked + .slider { background: #0284c7; }
+  .switch input:checked + .slider:before { transform: translateX(15px); }
+
+  .alert-item {
+    display: flex; gap: 10px; align-items: baseline; padding: 7px 10px;
+    border-radius: 8px; margin-bottom: 6px; border: 1px solid var(--border); background: var(--bg-elev);
+  }
+  .alert-item.warn { border-left: 3px solid var(--amber); }
+  .alert-item.danger { border-left: 3px solid var(--red); background: rgba(127,29,29,0.28); color: #fecaca; }
+  .alert-item.info { border-left: 3px solid var(--cyan); }
+  .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+  .chart-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+  .chart-card canvas { width: 100%; height: 220px; display: block; }
+  .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .field input { width: 100%; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .ok-msg { color: #34d399; font-size: 12px; margin-left: 8px; }
+
+  .lang-switch {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 6px;
+    overflow: hidden; background: var(--card-2);
+  }
+  .lang-switch button {
+    border: none; border-radius: 0; padding: 5px 8px; font-size: 11px; font-weight: 700;
+    background: transparent; color: var(--muted);
+  }
+  .lang-switch button.active { background: rgba(0,212,255,0.22); color: #7ce8ff; }
+  .btn-tour {
+    background: linear-gradient(135deg, rgba(14,165,233,0.28), rgba(16,185,129,0.22));
+    border-color: #22d3ee; color: #e0f2fe; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-tour:hover { background: linear-gradient(135deg, rgba(14,165,233,0.45), rgba(16,185,129,0.34)); }
+  .btn-tour.active { background: #0284c7; color: #fff; box-shadow: 0 0 12px rgba(34,211,238,0.45); }
+
+  /* Settings gear button & popover */
+  .settings-wrap { position: relative; display: inline-flex; align-items: center; }
+  .btn-settings {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 30px; padding: 0; border-radius: 7px;
+    background: var(--card-2); border: 1px solid var(--border); color: #cbd5e1;
+    transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+  }
+  .btn-settings:hover, .btn-settings.open {
+    border-color: #22d3ee; color: #7ce8ff; background: rgba(34,211,238,0.14);
+  }
+  .btn-settings.open svg { transform: rotate(45deg); }
+  .btn-settings svg { transition: transform 0.25s ease; }
+  .settings-menu {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 9003;
+    width: 340px; max-width: calc(100vw - 24px); max-height: 82vh; overflow-y: auto;
+    background: rgba(11, 18, 32, 0.98); border: 1px solid rgba(34,211,238,0.45);
+    border-radius: 12px; padding: 12px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), 0 0 18px rgba(34, 211, 238, 0.16);
+    backdrop-filter: blur(10px);
+  }
+  .sections-list {
+    margin-top: 8px; padding: 6px; border-radius: 8px;
+    background: rgba(7, 11, 20, 0.85); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 310px; overflow-y: auto;
+  }
+  .sec-item {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding: 6px 8px; border-radius: 7px;
+    background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(36,50,79,0.65);
+    transition: border-color 0.15s ease, opacity 0.15s ease;
+  }
+  .sec-item:hover { border-color: rgba(34,211,238,0.45); }
+  .sec-item.off { opacity: 0.62; }
+  .sec-meta { flex: 1; min-width: 0; }
+  .sec-title { font-size: 11.5px; font-weight: 700; color: #f1f5f9; line-height: 1.25; }
+  .sec-desc { font-size: 10.3px; color: var(--muted); line-height: 1.32; margin-top: 2px; }
+  .sec-toggle-wrap { flex-shrink: 0; padding-top: 2px; }
+  .sections-ftr { display: flex; justify-content: flex-end; padding-top: 2px; }
+  .btn-sections-toggle {
+    font-size: 11px; padding: 4px 8px;
+    background: rgba(34,211,238,0.12); border-color: rgba(34,211,238,0.4); color: #7ce8ff;
+  }
+  .btn-sections-toggle:hover { background: rgba(34,211,238,0.24); }
+  .tab { display: inline-flex; align-items: center; gap: 4px; }
+  .tab .info-i { margin-left: 2px; width: 14px; height: 14px; font-size: 9.5px; }
+  .main-grid.single-col { grid-template-columns: 1fr !important; }
+  .settings-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .settings-hdr strong { font-size: 13px; color: #f8fafc; }
+  .settings-user {
+    font-size: 11px; font-weight: 700; color: #7ce8ff;
+    background: rgba(0,212,255,0.14); border: 1px solid rgba(0,212,255,0.3);
+    padding: 2px 7px; border-radius: 99px;
+  }
+  .settings-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 0; border-bottom: 1px solid rgba(36,50,79,0.55);
+  }
+  .settings-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .settings-row-lbl { font-size: 12px; color: #cbd5e1; font-weight: 600; }
+  .settings-section { padding-top: 9px; margin-top: 2px; }
+  .settings-acct-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .settings-acct-actions button { flex: 1; font-size: 11.5px; padding: 6px 8px; }
+  .btn-danger-soft {
+    background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.45); color: #fca5a5;
+  }
+  .btn-danger-soft:hover { background: rgba(239,68,68,0.28); color: #fff; }
+  .pin-form {
+    margin-top: 8px; padding: 9px; border-radius: 8px;
+    background: rgba(15,23,42,0.85); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .pin-form label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+  .pin-form input { width: 100%; font-size: 12px; padding: 5px 8px; }
+  .settings-msg { font-size: 11px; margin-top: 2px; min-height: 14px; }
+  .settings-msg.err { color: #f87171; }
+  .settings-msg.ok { color: #34d399; }
+
+  /* Full-screen Login / First-run PIN Overlay */
+  .auth-overlay {
+    position: fixed; inset: 0; z-index: 9500;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: radial-gradient(circle at 50% 25%, rgba(14,165,233,0.16), rgba(3,7,18,0.94) 65%);
+    backdrop-filter: blur(12px);
+  }
+  .auth-card {
+    width: min(390px, 100%); background: rgba(11, 18, 32, 0.96);
+    border: 1px solid rgba(34,211,238,0.48); border-radius: 16px; padding: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 32px rgba(34, 211, 238, 0.16);
+    position: relative;
+  }
+  .auth-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .auth-brand { display: flex; align-items: center; gap: 8px; }
+  .auth-brand h2 { margin: 0; font-size: 17px; color: #f8fafc; }
+  .auth-sub { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 0 0 16px; }
+  .auth-field { margin-bottom: 11px; }
+  .auth-field label { display: block; font-size: 11px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px; }
+  .auth-field input {
+    width: 100%; padding: 9px 11px; font-size: 14px; border-radius: 8px;
+    background: #070d18; border: 1px solid var(--border); color: #f8fafc;
+  }
+  .auth-field input:focus { outline: none; border-color: #22d3ee; box-shadow: 0 0 0 2px rgba(34,211,238,0.2); }
+  .auth-field input.pin-input { letter-spacing: 0.25em; font-family: ui-monospace, SFMono-Regular, monospace; }
+  .auth-submit {
+    width: 100%; padding: 10px; font-size: 13.5px; font-weight: 700; margin-top: 6px;
+    background: linear-gradient(135deg, #0284c7, #0ea5e9); border-color: #38bdf8; color: #fff;
+  }
+  .auth-submit:hover { background: linear-gradient(135deg, #0369a1, #0284c7); }
+  .auth-msg { font-size: 12px; min-height: 18px; margin-top: 9px; text-align: center; }
+  .auth-msg.err { color: #f87171; }
+  .auth-msg.ok { color: #34d399; }
+  .auth-foot { margin-top: 12px; text-align: center; font-size: 10.5px; color: var(--muted); }
+
+  /* Interactive semi-transparent Presentation / Spotlight Tour */
+  .tour-shield {
+    position: fixed; inset: 0; z-index: 9000;
+    background: transparent; cursor: pointer;
+  }
+  .tour-spotlight {
+    position: fixed; z-index: 9001; pointer-events: none;
+    border: 2px solid #22d3ee; border-radius: 12px;
+    box-shadow: 0 0 0 9999px rgba(3, 7, 18, 0.72), 0 0 22px rgba(34, 211, 238, 0.65);
+    transition: left 0.28s ease, top 0.28s ease, width 0.28s ease, height 0.28s ease;
+  }
+  .tour-bubble {
+    position: fixed; z-index: 9002;
+    width: min(490px, calc(100vw - 24px));
+    max-height: min(74vh, 560px);
+    display: flex; flex-direction: column;
+    background: rgba(11, 18, 32, 0.96);
+    border: 1px solid #22d3ee;
+    border-radius: 14px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72), 0 0 24px rgba(34, 211, 238, 0.22);
+    overflow: hidden;
+    backdrop-filter: blur(8px);
+    transition: left 0.24s ease, top 0.24s ease;
+  }
+  .tour-progress-track { height: 4px; width: 100%; background: rgba(148,163,184,0.18); }
+  .tour-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #10b981); }
+  .tour-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 11px 14px; border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.92);
+  }
+  .tour-step-badge {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 99px;
+    background: rgba(34,211,238,0.18); color: #7ce8ff; border: 1px solid rgba(34,211,238,0.45);
+    white-space: nowrap;
+  }
+  .tour-title { font-size: 15px; font-weight: 700; color: #f8fafc; flex: 1; }
+  .tour-close {
+    padding: 3px 8px; font-size: 12px; background: rgba(239,68,68,0.14);
+    border-color: rgba(239,68,68,0.4); color: #fca5a5;
+  }
+  .tour-body {
+    padding: 12px 15px; overflow-y: auto; line-height: 1.5; font-size: 12.8px; color: #dbeafe;
+  }
+  .tour-body p { margin: 0 0 8px; }
+  .tour-body ul { margin: 4px 0 6px 18px; padding: 0; }
+  .tour-body li { margin-bottom: 4px; color: #cbd5e1; }
+  .tour-body code, .tour-body b { color: #7ce8ff; }
+  .tour-body .t-green { color: #34d399; font-weight: 700; }
+  .tour-body .t-amber { color: #fbbf24; font-weight: 700; }
+  .tour-body .t-red { color: #f87171; font-weight: 700; }
+  .tour-body .t-pink { color: #f472b6; font-weight: 700; }
+  .tour-dots {
+    display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 14px;
+    border-top: 1px solid rgba(36,50,79,0.65); background: rgba(7,11,20,0.65);
+  }
+  .tour-dot {
+    min-width: 22px; height: 20px; padding: 0 5px; font-size: 10px; font-weight: 700;
+    border-radius: 5px; background: #1e293b; color: #94a3b8; border: 1px solid transparent;
+  }
+  .tour-dot.active { background: #0284c7; color: #fff; border-color: #38bdf8; }
+  .tour-dot.done { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+  .tour-ftr {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 9px 14px; border-top: 1px solid var(--border); background: rgba(15, 23, 42, 0.92);
+  }
+  .tour-nav { display: flex; gap: 6px; align-items: center; }
+  .tour-hint { font-size: 10.5px; color: var(--muted); flex: 1; min-width: 140px; }
+  .tour-play-btn {
+    min-width: 82px; font-weight: 700;
+    background: rgba(16,185,129,0.2); border-color: #10b981; color: #6ee7b7;
+  }
+  .tour-play-btn.paused {
+    background: rgba(245,158,11,0.18); border-color: #f59e0b; color: #fde68a;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar" id="topbar">
+  <div class="brand">
+    <span id="connDot" class="dot"></span>
+    <h1>WiFi Diag 3D</h1>
+    <span class="badge-passive" data-i18n="badge_passive">100% pasywny • port 5055</span>
+    <span class="muted mono" id="srvTime">--:--:--</span>
+  </div>
+  <div class="top-actions">
+    <span class="muted" style="font-size:11px;" data-i18n="opi_untouched">OPI :5000 nietknięty</span>
+    <button id="btnPause" onclick="togglePause()" data-i18n="btn_pause">Wstrzymaj odświeżanie</button>
+    <button onclick="fetchState()" data-i18n="btn_refresh">Odśwież teraz</button>
+    <div class="settings-wrap" id="settingsWrap">
+      <button id="btnSettings" class="btn-settings" onclick="toggleSettingsMenu()" aria-label="Settings" data-i18n-title="settings_title" title="Ustawienia (Prezentacja, język, PIN)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <div id="settingsMenu" class="settings-menu hidden" role="dialog" aria-label="Settings">
+        <div class="settings-hdr">
+          <strong data-i18n="settings_title_short">⚙ Ustawienia</strong>
+          <span id="settingsUser" class="settings-user hidden"></span>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row-lbl" data-i18n="settings_tour_lbl">Przewodnik</span>
+          <button id="btnTour" class="btn-tour" onclick="toggleSettingsMenu(false); toggleTour()" data-i18n-title="tour_btn_title">▶ Prezentacja</button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row-lbl" data-i18n="settings_lang_lbl">Język / Language</span>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button id="langPl" class="active" onclick="setLang('pl')">PL</button>
+            <button id="langEn" onclick="setLang('en')">EN</button>
+          </div>
+        </div>
+        <div class="settings-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="settings-row-lbl" data-i18n="settings_sections_lbl">Widoczne sekcje</span>
+            <button type="button" id="btnToggleSections" class="btn-sections-toggle" onclick="toggleSectionsPanel()">10 / 10 ▾</button>
+          </div>
+          <div id="sectionsPanel" class="hidden">
+            <div id="sectionsList" class="sections-list"></div>
+            <div class="sections-ftr">
+              <button type="button" style="font-size:10.5px;padding:3px 8px;" onclick="showAllSections()" data-i18n="sections_show_all">Pokaż wszystkie</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-row-lbl" style="margin-bottom:4px;" data-i18n="settings_acct_lbl">Logowanie i PIN</div>
+          <div class="settings-acct-actions">
+            <button id="btnTogglePinForm" onclick="togglePinForm()" data-i18n="btn_change_pin">Zmień login / PIN</button>
+            <button class="btn-danger-soft" onclick="doLogout()" data-i18n="btn_logout">Wyloguj</button>
+          </div>
+          <form id="pinChangeForm" class="pin-form hidden" onsubmit="submitPinUpdate(event)">
+            <div>
+              <label for="chgCurPin" data-i18n="lbl_cur_pin">Aktualny PIN</label>
+              <input id="chgCurPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="current-password" required>
+            </div>
+            <div>
+              <label for="chgNewUser" data-i18n="lbl_new_login">Nowy login</label>
+              <input id="chgNewUser" type="text" minlength="2" maxlength="32" autocomplete="username" required>
+            </div>
+            <div>
+              <label for="chgNewPin" data-i18n="lbl_new_pin_opt">Nowy PIN (opcjonalnie, 4–8 cyfr)</label>
+              <input id="chgNewPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password">
+            </div>
+            <div>
+              <label for="chgNewPin2" data-i18n="lbl_new_pin2">Powtórz nowy PIN</label>
+              <input id="chgNewPin2" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password">
+            </div>
+            <button type="submit" class="primary" data-i18n="btn_save_pin">Zapisz zmiany</button>
+            <div id="pinChangeMsg" class="settings-msg"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="batteryAlertBanner" class="bat-banner hidden"></div>
+  <div class="kpis" id="kpisBox">
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_ap">Sieci AP</span><button type="button" class="info-i" onclick="openInfo('bssid',event)" title="Info">i</button></div><div class="val" id="kApTotal">0</div><div class="sub" data-i18n="kpi_ap_sub">aktywne w 90 s</div></div>
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_24">Pasmo 2.4 GHz</span><button type="button" class="info-i" onclick="openInfo('band24',event)" title="Info">i</button></div><div class="val" style="color:#60a5fa" id="kAp24">0</div><div class="sub" data-i18n="kpi_24_sub">OPI + telefony</div></div>
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_5">Pasmo 5 GHz</span><button type="button" class="info-i" onclick="openInfo('band5',event)" title="Info">i</button></div><div class="val" style="color:#c084fc" id="kAp5">0</div><div class="sub" data-i18n="kpi_5_sub">z telefonów (np. S20)</div></div>
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_multi">Widziane przez 2+ węzły</span><button type="button" class="info-i" onclick="openInfo('triangulation',event)" title="Info">i</button></div><div class="val" style="color:#34d399" id="kMulti">0</div><div class="sub" id="k3d">3+ węzły: 0</div></div>
+    <div class="kpi"><div class="lbl" data-i18n="kpi_clients">Klienci (AR9271)</div><div class="val" style="color:#fbbf24" id="kClients">0</div><div class="sub" data-i18n="kpi_clients_sub">z scan-01.csv</div></div>
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_ble">BLE / Bluetooth</span><button type="button" class="info-i" onclick="openInfo('ble',event)" title="Info">i</button></div><div class="val" style="color:#f472b6" id="kBle">0</div><div class="sub" data-i18n="kpi_ble_sub">pasywny skan BT</div></div>
+    <div class="kpi"><div class="lbl" data-i18n="kpi_nodes">Węzły online</div><div class="val" id="kNodes">0</div><div class="sub" id="kBatSub">aktywne sensory</div></div>
+    <div class="kpi"><div class="lbl"><span data-i18n="kpi_best_ch">Najlepszy kanał 2.4</span><button type="button" class="info-i" onclick="openInfo('channels',event)" title="Info">i</button></div><div class="val" style="color:#22d3ee" id="kBestCh">-</div><div class="sub" data-i18n="kpi_best_ch_sub">z puli 1 / 6 / 11</div></div>
+  </div>
+
+  <div class="nodes-strip" id="nodesStrip"></div>
+
+  <div class="main-grid" id="mainGrid">
+    <div class="panel" id="vizPanel">
+      <div class="panel-hdr">
+        <h2 data-i18n="viz_title">Wizualizacja przestrzeni 2D / 3D</h2>
+        <div class="toolbar" id="vizToolbar">
+          <button id="m2d" class="active" onclick="setViewMode('2d')" data-i18n="btn_2d">2D Plan</button>
+          <button id="m3d" onclick="setViewMode('3d')" data-i18n="btn_3d">3D Orbita</button>
+          <span style="width:1px;height:18px;background:var(--border);"></span>
+          <button id="lTri" class="active" onclick="setLayoutMode('tri')" data-i18n="btn_tri">Triangulacja</button>
+          <button id="lRad" onclick="setLayoutMode('rad')" data-i18n="btn_rad">Pierścienie</button>
+          <select id="colorBy" onchange="updateLegend(); drawScene()">
+            <option value="sec" data-i18n="opt_col_sec">Kolor: Bezpieczeństwo</option>
+            <option value="band" data-i18n="opt_col_band">Kolor: Pasmo</option>
+          </select>
+          <label class="switch-wrap" data-i18n-title="plan_switch_title" title="Przełącz między czystą orbitą 3D a nałożonym planem mieszkania">
+            <span id="swLblOrb" class="sw-lbl" data-i18n="sw_orb">Orbita</span>
+            <span class="switch">
+              <input id="planSwitch" type="checkbox" checked onchange="setFloorPlan(this.checked)">
+              <span class="slider"></span>
+            </span>
+            <span id="swLblPlan" class="sw-lbl on" data-i18n="sw_plan">Plan mieszkania</span>
+          </label>
+          <button id="tBle" onclick="toggleShowBle()">BLE: WYŁ</button>
+          <button id="tLbl" class="active" onclick="toggleLabels()" data-i18n="btn_labels">Etykiety</button>
+          <button onclick="resetCamera()" data-i18n="btn_reset">Reset</button>
+        </div>
+      </div>
+      <div class="canvas-box" id="sceneBox">
+        <canvas id="scene"></canvas>
+        <div id="focusHud" class="focus-hud hidden">
+          <span>🎯</span>
+          <strong id="focusHudName">-</strong>
+          <button type="button" id="focusDimBtn" class="active" onclick="setFocusDimMode('dim')" data-i18n="focus_dim">Wyszarz</button>
+          <button type="button" id="focusHideBtn" onclick="setFocusDimMode('hide')" data-i18n="focus_hide">Ukryj</button>
+          <button type="button" class="clear" onclick="clearFocus()" data-i18n="focus_show_all">✕ Wszystkie</button>
+        </div>
+        <div class="canvas-hint">
+          <span id="canvasModeDesc">Tryb triangulacji • punkty z 1 węzłem pokazują przybliżony pierścień wokół obserwatora</span>
+          <span data-i18n="canvas_controls">Przeciągnij: obrót / przesunięcie • Kółko: zoom • Klik: szczegóły • PPM: izoluj cel</span>
+        </div>
+      </div>
+      <div id="legendBar" style="padding:8px 12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div class="legend" id="legendBox"></div>
+        <div class="muted" style="font-size:11px;"><span data-i18n="pathloss_note">Oszacowanie odległości z modelu Path-Loss (zależne od ścian i tłumienia)</span><button type="button" class="info-i" onclick="openInfo('pathloss',event)" title="Info">i</button></div>
+      </div>
+    </div>
+
+    <div class="panel" id="inspectorPanel">
+      <div class="panel-hdr">
+        <h2><span data-i18n="ins_title">Inspektor celu i historia RSSI</span><button type="button" class="info-i" onclick="openInfo('rssi',event)" title="Info">i</button></h2>
+        <span class="muted mono" id="insBadge">Kliknij sieć</span>
+      </div>
+      <div class="inspector-body" id="inspectorBody">
+        <div class="muted" style="padding:20px 4px;text-align:center;" data-i18n="ins_empty">
+          Wybierz dowolną sieć AP lub urządzenie BLE na mapie albo w tabeli poniżej, aby zobaczyć szczegóły, producent (OUI), obserwujące węzły oraz wykres zmian mocy sygnału w czasie.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabsBar">
+    <button class="tab active" data-tab="aps" onclick="switchTab('aps')"><span data-i18n="tab_aps">Sieci AP</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('bssid',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('bssid',event)" title="Info">i</span></button>
+    <button class="tab" data-tab="clients" onclick="switchTab('clients')"><span data-i18n="tab_clients">Klienci (AR9271)</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('clients_ar9271',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('clients_ar9271',event)" title="Info">i</span></button>
+    <button class="tab" data-tab="ble" onclick="switchTab('ble')"><span data-i18n="tab_ble">BLE / BT</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('ble',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('ble',event)" title="Info">i</span></button>
+    <button class="tab" data-tab="channels" onclick="switchTab('channels')"><span data-i18n="tab_channels">Kanały (2.4 &amp; 5 GHz)</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('channels',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('channels',event)" title="Info">i</span></button>
+    <button class="tab" data-tab="alerts" onclick="switchTab('alerts')"><span data-i18n="tab_alerts">Alerty</span> <span id="alertCnt" class="pill p-wpa" style="margin-left:2px;">0</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('alerts_info',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('alerts_info',event)" title="Info">i</span></button>
+    <button class="tab" data-tab="nodes" onclick="switchTab('nodes')"><span data-i18n="tab_nodes">Węzły i kalibracja</span><span role="button" tabindex="0" class="info-i" onclick="openInfo('pathloss',event)" onkeydown="if(event.key==='Enter'||event.key===' ')openInfo('pathloss',event)" title="Info">i</span></button>
+  </div>
+
+  <div class="tab-body" id="tabBodyWrap">
+    <div id="tab-aps">
+      <div class="toolbar" style="margin-bottom:10px;justify-content:space-between;">
+        <div class="toolbar">
+          <input id="apSearch" type="text" data-i18n-placeholder="ap_search_ph" placeholder="Szukaj SSID, BSSID, producenta..." oninput="renderApTable()" style="min-width:230px;">
+          <select id="apFilter" onchange="renderApTable()">
+            <option value="all" data-i18n="flt_all">Wszystkie pasma</option>
+            <option value="2.4" data-i18n="flt_24">Tylko 2.4 GHz</option>
+            <option value="5" data-i18n="flt_5">Tylko 5 GHz</option>
+            <option value="6" data-i18n="flt_6">Tylko 6 GHz</option>
+            <option value="multi" data-i18n="flt_multi">Widziane przez 2+ węzły</option>
+            <option value="rtt" data-i18n="flt_rtt">Obsługuje 802.11mc (RTT)</option>
+            <option value="open" data-i18n="flt_open">Otwarte (OPN)</option>
+          </select>
+        </div>
+        <span class="muted" id="apShownCount">0</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortAps('ssid')">SSID <button type="button" class="info-i" onclick="openInfo('bssid',event)" title="Info">i</button></th>
+              <th onclick="sortAps('bssid')">BSSID</th>
+              <th onclick="sortAps('vendor')"><span data-i18n="th_vendor_oui">Producent (OUI)</span><button type="button" class="info-i" onclick="openInfo('oui',event)" title="Info">i</button></th>
+              <th onclick="sortAps('band')" data-i18n="th_band_ch">Pasmo / Kanał</th>
+              <th onclick="sortAps('wifi_standard')"><span data-i18n="th_std">Standard</span><button type="button" class="info-i" onclick="openInfo('rtt',event)" title="Info">i</button></th>
+              <th onclick="sortAps('best_rssi')"><span data-i18n="th_signal_dbm">Sygnał (dBm)</span><button type="button" class="info-i" onclick="openInfo('dbm',event)" title="Info">i</button></th>
+              <th onclick="sortAps('est_dist_m')" data-i18n="th_zone">Strefa / ~m</th>
+              <th onclick="sortAps('privacy')"><span data-i18n="th_sec">Zabezp.</span><button type="button" class="info-i" onclick="openInfo('security',event)" title="Info">i</button></th>
+              <th onclick="sortAps('speed')" data-i18n="th_speed">Speed</th>
+              <th onclick="sortAps('beacons')">Beac./IV <button type="button" class="info-i" onclick="openInfo('beacons',event)" title="Info">i</button></th>
+              <th onclick="sortAps('observer_count')"><span data-i18n="th_nodes">Węzły</span><button type="button" class="info-i" onclick="openInfo('triangulation',event)" title="Info">i</button></th>
+              <th data-i18n="th_pos">Pozycja (x,y,z)</th>
+            </tr>
+          </thead>
+          <tbody id="apTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-clients" class="hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_cli_mac">MAC klienta</th>
+              <th data-i18n="th_vendor_oui">Producent (OUI)</th>
+              <th data-i18n="th_signal">Sygnał</th>
+              <th data-i18n="th_packets">Pakiety</th>
+              <th data-i18n="th_assoc">Powiązany BSSID</th>
+              <th><span data-i18n="th_probed">Rozgłaszane (Probed)</span><button type="button" class="info-i" onclick="openInfo('probed',event)" title="Info">i</button></th>
+              <th data-i18n="th_last">Ostatnio</th>
+            </tr>
+          </thead>
+          <tbody id="cliTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-ble" class="hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_name">Nazwa</th>
+              <th>MAC</th>
+              <th data-i18n="th_vendor">Producent</th>
+              <th data-i18n="th_type_proto">Typ / Protokół</th>
+              <th data-i18n="th_signal">Sygnał</th>
+              <th>~m</th>
+              <th data-i18n="th_nodes">Węzły</th>
+              <th data-i18n="th_last">Ostatnio</th>
+            </tr>
+          </thead>
+          <tbody id="bleTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-channels" class="hidden">
+      <div style="margin-bottom:10px;">
+        <span data-i18n="ch_rec_lbl">Rekomendowany najczystszy kanał nie-nachodzący 2.4 GHz:</span> <strong style="color:var(--cyan);font-size:15px;" id="bestChBanner">-</strong>
+        <span class="muted" style="margin-left:10px;" data-i18n="ch_rec_note">(waga uwzględnia moc sygnału oraz nakładanie się sąsiednich kanałów ±2)</span>
+      </div>
+      <div class="chart-grid">
+        <div class="chart-card">
+          <div style="font-weight:600;margin-bottom:6px;"><span data-i18n="ch24_title">Zatłoczenie kanałów 2.4 GHz (1–13)</span><button type="button" class="info-i" onclick="openInfo('channels',event)" title="Info">i</button></div>
+          <canvas id="ch24Canvas"></canvas>
+        </div>
+        <div class="chart-card">
+          <div style="font-weight:600;margin-bottom:6px;" data-i18n="ch5_title">Kanały 5 GHz (wykryte)</div>
+          <canvas id="ch5Canvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-alerts" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <span class="muted" data-i18n="alerts_desc">Wykryte zdarzenia: nowe sieci, otwarte sieci, ten sam SSID na kolejnym BSSID, niska bateria (≤20%)</span>
+        <button class="danger" onclick="clearAlerts()" data-i18n="btn_clear_alerts">Wyczyść alerty</button>
+      </div>
+      <div id="alertsBox"></div>
+    </div>
+
+    <div id="tab-nodes" class="hidden">
+      <p class="muted" style="margin-top:0;" data-i18n-html="nodes_intro">
+        Ustaw rzeczywiste współrzędne węzłów w metrach (<code>X</code>, <code>Y</code> — podłoga, <code>Z</code> — wysokość). Aby triangulacja 3D działała dokładnie, rozmieść min. 3 telefony / Orange Pi w różnych rogach pomieszczenia (oraz na różnych wysokościach dla osi Z).
+      </p>
+      <div class="table-wrap" style="margin-bottom:14px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Node ID</th>
+              <th data-i18n="th_name">Nazwa</th>
+              <th>X [m]</th>
+              <th>Y [m]</th>
+              <th>Z [m]</th>
+              <th data-i18n="th_color">Kolor</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="nodeCfgTbody"></tbody>
+        </table>
+      </div>
+      <div style="font-weight:600;margin-bottom:8px;"><span data-i18n="cfg_cal_title">Kalibracja modelu odległości (Path-Loss)</span><button type="button" class="info-i" onclick="openInfo('pathloss',event)" title="Info">i</button></div>
+      <div class="cfg-grid">
+        <div class="field"><label>tx_ref 2.4 GHz (dBm @ 1 m)</label><input id="cfgTx24" type="number" step="0.5"></div>
+        <div class="field"><label>tx_ref 5 GHz (dBm @ 1 m)</label><input id="cfgTx5" type="number" step="0.5"></div>
+        <div class="field"><label>tx_ref BLE (dBm @ 1 m)</label><input id="cfgTxBle" type="number" step="0.5"></div>
+        <div class="field"><label data-i18n="lbl_pathloss_n">Wykładnik tłumienia n (2.0–4.0)</label><input id="cfgN" type="number" step="0.1" min="1.6" max="6.0"></div>
+        <div class="field"><label data-i18n="lbl_fallback">Zapasowy skan AR9271 (&gt;25 s)</label>
+          <select id="cfgFallback"><option value="1" data-i18n="opt_on">Włączony</option><option value="0" data-i18n="opt_off">Wyłączony</option></select>
+        </div>
+        <div class="field"><label data-i18n="lbl_apt_w">Szerokość mieszkania X [m]</label><input id="cfgAptW" type="number" step="0.1" min="2" max="40"></div>
+        <div class="field"><label data-i18n="lbl_apt_d">Głębokość mieszkania Y [m]</label><input id="cfgAptD" type="number" step="0.1" min="2" max="40"></div>
+      </div>
+      <button class="primary" onclick="saveConfig()" data-i18n="btn_save_cfg">Zapisz konfigurację</button>
+      <span id="saveMsg" class="ok-msg"></span>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive Presentation / Guided Tour Overlay -->
+<div id="tourShield" class="tour-shield hidden" onclick="onTourShieldClick(event)"></div>
+<div id="tourSpotlight" class="tour-spotlight hidden"></div>
+<div id="tourBubble" class="tour-bubble hidden" role="dialog" aria-modal="true">
+  <div class="tour-progress-track"><div id="tourProgressBar" class="tour-progress-bar"></div></div>
+  <div class="tour-hdr">
+    <span id="tourStepBadge" class="tour-step-badge">1 / 14</span>
+    <span id="tourTitle" class="tour-title"></span>
+    <button class="tour-close" onclick="stopTour()" data-i18n="tour_close">✕ Zamknij</button>
+  </div>
+  <div id="tourBody" class="tour-body"></div>
+  <div id="tourDots" class="tour-dots"></div>
+  <div class="tour-ftr">
+    <span id="tourHint" class="tour-hint"></span>
+    <div class="tour-nav">
+      <button id="tourPrev" onclick="tourPrev()">◀</button>
+      <button id="tourPlayBtn" class="tour-play-btn" onclick="toggleTourAutoPlay()">⏸ Pauza</button>
+      <button id="tourNext" onclick="tourNext()" class="primary">Dalej ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- Educational Info Popover Modal -->
+<div id="infoModal" class="info-overlay hidden" role="dialog" aria-modal="true" onclick="if(event.target===this) closeInfo()">
+  <div class="info-card">
+    <div class="info-hdr">
+      <h3 id="infoTitle"></h3>
+      <button type="button" class="tour-close" onclick="closeInfo()" data-i18n="info_close">✕ Zamknij</button>
+    </div>
+    <div id="infoBody" class="info-body"></div>
+    <div class="info-ftr">
+      <span data-i18n="info_source">Podsumowanie edukacyjne (źródło: Wikipedia)</span>
+      <a id="infoWikiLink" class="info-wiki" href="#" target="_blank" rel="noopener">Wikipedia ↗</a>
+    </div>
+  </div>
+</div>
+
+<!-- Login / First-run PIN Overlay -->
+<div id="authOverlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <form class="auth-card" onsubmit="submitAuth(event)">
+    <div class="auth-top">
+      <div class="auth-brand">
+        <span class="dot"></span>
+        <h2 id="authTitle">WiFi Diag 3D</h2>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" id="authLangPl" class="active" onclick="setLang('pl')">PL</button>
+        <button type="button" id="authLangEn" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+    <p id="authSubtitle" class="auth-sub"></p>
+    <div class="auth-field">
+      <label for="authUsername" data-i18n="auth_login_lbl">Login</label>
+      <input id="authUsername" type="text" minlength="2" maxlength="32" autocomplete="username" required>
+    </div>
+    <div class="auth-field">
+      <label for="authPin" data-i18n="auth_pin_lbl">PIN (4–8 cyfr)</label>
+      <input id="authPin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="current-password" required>
+    </div>
+    <div class="auth-field hidden" id="authPinConfirmWrap">
+      <label for="authPinConfirm" data-i18n="auth_pin2_lbl">Powtórz PIN</label>
+      <input id="authPinConfirm" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password">
+    </div>
+    <button id="authSubmitBtn" type="submit" class="auth-submit"></button>
+    <div id="authMsg" class="auth-msg"></div>
+    <div class="auth-foot" data-i18n="auth_foot">100% pasywny panel :5055 • OPI :5000 nietknięty</div>
+  </form>
+</div>
+
+<script>
+let lang = (localStorage.getItem('wifi_diag_lang') === 'en') ? 'en' : 'pl';
+
+const I18N = {
+  pl: {
+    badge_passive: '100% pasywny • port 5055',
+    opi_untouched: 'OPI :5000 nietknięty',
+    tour_btn: '▶ Prezentacja',
+    tour_btn_active: '■ Prezentacja',
+    tour_btn_title: 'Uruchom interaktywny przewodnik po funkcjach i oznaczeniach',
+    btn_pause: 'Wstrzymaj odświeżanie',
+    btn_resume: 'Wznów odświeżanie',
+    btn_refresh: 'Odśwież teraz',
+    kpi_ap: 'Sieci AP',
+    kpi_ap_sub: 'aktywne w 90 s',
+    kpi_24: 'Pasmo 2.4 GHz',
+    kpi_24_sub: 'OPI + telefony',
+    kpi_5: 'Pasmo 5 GHz',
+    kpi_5_sub: 'z telefonów (np. S20)',
+    kpi_multi: 'Widziane przez 2+ węzły',
+    kpi_3d_prefix: '3+ węzły: ',
+    kpi_clients: 'Klienci (AR9271)',
+    kpi_clients_sub: 'z scan-01.csv',
+    kpi_ble: 'BLE / Bluetooth',
+    kpi_ble_sub: 'pasywny skan BT',
+    kpi_nodes: 'Węzły online',
+    kpi_nodes_sub: 'aktywne sensory',
+    kpi_bat_min: 'min. bateria: {v}%',
+    kpi_bat_low: '⚠ {n} niska bat. (≤20%)',
+    kpi_best_ch: 'Najlepszy kanał 2.4',
+    kpi_best_ch_sub: 'z puli 1 / 6 / 11',
+    viz_title: 'Wizualizacja przestrzeni 2D / 3D',
+    btn_2d: '2D Plan',
+    btn_3d: '3D Orbita',
+    btn_tri: 'Triangulacja',
+    btn_rad: 'Pierścienie',
+    opt_col_sec: 'Kolor: Bezpieczeństwo',
+    opt_col_band: 'Kolor: Pasmo',
+    plan_switch_title: 'Przełącz między czystą orbitą 3D a nałożonym planem mieszkania',
+    sw_orb: 'Orbita',
+    sw_plan: 'Plan mieszkania',
+    ble_on: 'BLE: WŁ',
+    ble_off: 'BLE: WYŁ',
+    btn_labels: 'Etykiety',
+    btn_reset: 'Reset',
+    mode_tri: 'Tryb triangulacji • punkty z 1 węzłem pokazują przybliżony promień wokół obserwatora',
+    mode_rad: 'Tryb pierścieni sygnału • odległość radialna względem najsilniejszego punktu',
+    pathloss_note: 'Oszacowanie odległości z modelu Path-Loss (zależne od ścian i tłumienia)',
+    leg_node_scan: '▲ Węzeł skanujący',
+    leg_node: '▲ Węzeł',
+    leg_open: 'OPN (otwarta)',
+    ins_title: 'Inspektor celu i historia RSSI',
+    ins_click: 'Kliknij sieć',
+    ins_empty: 'Wybierz dowolną sieć AP lub urządzenie BLE na mapie albo w tabeli poniżej, aby zobaczyć szczegóły, producenta (OUI), obserwujące węzły oraz wykres zmian mocy sygnału w czasie.',
+    ins_best_sig: 'Najsilniejszy sygnał',
+    ins_est_dist: 'Szacowana odległość',
+    ins_band_ch: 'Pasmo / Kanał',
+    ins_sec: 'Zabezpieczenia',
+    ins_std: 'Standard / Szer.',
+    ins_std_none: 'brak (AR9271)',
+    ins_rtt_yes: '802.11mc TAK',
+    ins_rtt_no: 'nie',
+    ins_dev_type: 'Typ urządzenia',
+    ins_proto: 'Protokół',
+    ins_fix_mode: 'Tryb pozycji',
+    ins_warn_2node: '⚠ Tylko 2 węzły — pozycja to przybliżenie na odcinku między nimi (potrzeba 3+ węzłów do pełnej triangulacji 2D/3D).',
+    ins_warn_1node: 'ℹ Tylko 1 węzeł — znany jedynie przybliżony promień odległości (kierunek nieznany).',
+    ins_last_seen: 'Ostatnio widziano',
+    ins_observers: 'Węzły obserwujące',
+    ins_hist: 'Historia RSSI (ostatnia godzina)',
+    ins_hist_wait: 'Zbieranie próbek historii (co 15 s)...',
+    tab_aps: 'Sieci AP',
+    tab_clients: 'Klienci (AR9271)',
+    tab_ble: 'BLE / BT',
+    tab_channels: 'Kanały (2.4 & 5 GHz)',
+    tab_alerts: 'Alerty',
+    tab_nodes: 'Węzły i kalibracja',
+    ap_search_ph: 'Szukaj SSID, BSSID, producenta...',
+    flt_all: 'Wszystkie pasma',
+    flt_24: 'Tylko 2.4 GHz',
+    flt_5: 'Tylko 5 GHz',
+    flt_6: 'Tylko 6 GHz',
+    flt_multi: 'Widziane przez 2+ węzły',
+    flt_rtt: 'Obsługuje 802.11mc (RTT)',
+    flt_open: 'Otwarte (OPN)',
+    ap_count_fmt: '{a} / {b} sieci',
+    th_vendor_oui: 'Producent (OUI)',
+    th_vendor: 'Producent',
+    th_band_ch: 'Pasmo / Kanał',
+    th_std: 'Standard',
+    th_signal_dbm: 'Sygnał (dBm)',
+    th_signal: 'Sygnał',
+    th_zone: 'Strefa / ~m',
+    th_sec: 'Zabezp.',
+    th_speed: 'Speed',
+    th_nodes: 'Węzły',
+    th_pos: 'Pozycja (x,y,z)',
+    th_cli_mac: 'MAC klienta',
+    th_packets: 'Pakiety',
+    th_assoc: 'Powiązany BSSID',
+    th_probed: 'Rozgłaszane (Probed)',
+    th_last: 'Ostatnio',
+    th_name: 'Nazwa',
+    th_type_proto: 'Typ / Protokół',
+    th_color: 'Kolor',
+    cli_empty: 'Brak wykrytych klientów w ostatnim scan-01.csv',
+    ble_empty: 'Brak urządzeń BLE — podłącz telefon z uruchomioną aplikacją DroidTriangulator.',
+    alerts_empty: 'Brak alertów.',
+    alerts_desc: 'Wykryte zdarzenia: nowe sieci, otwarte sieci, ten sam SSID na kolejnym BSSID, niska bateria (≤20%)',
+    btn_clear_alerts: 'Wyczyść alerty',
+    ch_rec_lbl: 'Rekomendowany najczystszy kanał nie-nachodzący 2.4 GHz:',
+    ch_rec_note: '(waga uwzględnia moc sygnału oraz nakładanie się sąsiednich kanałów ±2)',
+    ch_word: 'Kanał',
+    ch24_title: 'Zatłoczenie kanałów 2.4 GHz (1–13)',
+    ch5_title: 'Kanały 5 GHz (wykryte)',
+    ch_empty: 'Brak wykrytych kanałów',
+    nodes_intro: 'Ustaw rzeczywiste współrzędne węzłów w metrach (<code>X</code>, <code>Y</code> — podłoga, <code>Z</code> — wysokość). Aby triangulacja 3D działała dokładnie, rozmieść min. 3 telefony / Orange Pi w różnych rogach pomieszczenia (oraz na różnych wysokościach dla osi Z).',
+    cfg_cal_title: 'Kalibracja modelu odległości (Path-Loss)',
+    lbl_pathloss_n: 'Wykładnik tłumienia n (2.0–4.0)',
+    lbl_fallback: 'Zapasowy skan AR9271 (>25 s)',
+    opt_on: 'Włączony',
+    opt_off: 'Wyłączony',
+    lbl_apt_w: 'Szerokość mieszkania X [m]',
+    lbl_apt_d: 'Głębokość mieszkania Y [m]',
+    btn_save_cfg: 'Zapisz konfigurację',
+    saved_msg: 'Zapisano!',
+    ago_s: '{s}s temu',
+    never: 'nigdy',
+    bat_banner_prefix: '⚠ NISKA BATERIA (≤ 20%): ',
+    bat_banner_suffix: ' — podłącz ładowarkę!',
+    bat_critical: 'KRYTYCZNY',
+    bat_low_pill: 'NISKA',
+    zone_map: { 'bardzo blisko': 'bardzo blisko', 'blisko': 'blisko', 'średnio': 'średnio', 'daleko': 'daleko' },
+    rooms: { 'Balkon': 'Balkon', 'Pokój 2': 'Pokój 2', 'Pokój 3': 'Pokój 3', 'Łazienka': 'Łazienka', 'WC': 'WC', 'Kuchnia': 'Kuchnia', 'Pokój 1': 'Pokój 1', 'Korytarz': 'Korytarz' },
+    tour_close: '✕ Zamknij',
+    tour_prev: '◀ Wstecz',
+    tour_next: 'Dalej ▶',
+    tour_play: '▶ Auto',
+    tour_pause: '⏸ Pauza',
+    tour_finish: '✓ Zakończ',
+    tour_hint_auto: 'Auto-prezentacja działa • kliknij dowolną sekcję, aby przeskoczyć i zatrzymać',
+    tour_hint_paused: 'Wstrzymano • kliknij ▶ Auto lub Dalej ▶, albo dowolny element na ekranie',
+    settings_title: 'Ustawienia (Prezentacja, język, login i PIN)',
+    settings_title_short: '⚙ Ustawienia',
+    settings_tour_lbl: 'Przewodnik',
+    settings_lang_lbl: 'Język',
+    settings_acct_lbl: 'Logowanie i PIN',
+    btn_change_pin: 'Zmień login / PIN',
+    btn_logout: 'Wyloguj',
+    lbl_cur_pin: 'Aktualny PIN',
+    lbl_new_login: 'Nowy login',
+    lbl_new_pin_opt: 'Nowy PIN (opcjonalnie, 4–8 cyfr)',
+    lbl_new_pin2: 'Powtórz nowy PIN',
+    btn_save_pin: 'Zapisz zmiany',
+    pin_updated_ok: 'Dane logowania zaktualizowane!',
+    auth_setup_title: 'Pierwsze logowanie — ustaw PIN',
+    auth_setup_sub: 'Nie masz jeszcze ustawionego dostępu. Utwórz swój login i prosty PIN (4–8 cyfr). Później możesz go zmienić w Ustawieniach (⚙).',
+    auth_login_title: 'Logowanie — WiFi Diag 3D',
+    auth_login_sub: 'Podaj login i PIN, aby otworzyć panel diagnostyczny.',
+    auth_login_lbl: 'Login',
+    auth_pin_lbl: 'PIN (4–8 cyfr)',
+    auth_pin2_lbl: 'Powtórz PIN',
+    auth_setup_btn: 'Zapisz i wejdź',
+    auth_login_btn: 'Zaloguj się',
+    auth_foot: '100% pasywny panel :5055 • OPI :5000 nietknięty',
+    err_invalid_username: 'Login musi mieć od 2 do 32 znaków.',
+    err_invalid_pin: 'PIN musi zawierać od 4 do 8 cyfr.',
+    err_pin_mismatch: 'Podane kody PIN nie są takie same.',
+    err_invalid_credentials: 'Nieprawidłowy login lub PIN.',
+    err_wrong_current_pin: 'Aktualny PIN jest nieprawidłowy.',
+    err_locked: 'Zbyt wiele prób. Odczekaj {s} s i spróbuj ponownie.',
+    err_generic: 'Wystąpił błąd połączenia. Spróbuj ponownie.',
+    focus_dim: 'Wyszarz',
+    focus_hide: 'Ukryj',
+    focus_show_all: '✕ Wszystkie',
+    info_close: '✕ Zamknij',
+    info_source: 'Podsumowanie edukacyjne (źródło: Wikipedia)',
+    canvas_controls: 'Przeciągnij: obrót / przesunięcie • Kółko: zoom • Klik: szczegóły • PPM: izoluj cel',
+    settings_sections_lbl: 'Widok sekcji',
+    sections_show_all: 'Pokaż wszystkie',
+  },
+  en: {
+    badge_passive: '100% passive • port 5055',
+    opi_untouched: 'OPI :5000 untouched',
+    tour_btn: '▶ Tour',
+    tour_btn_active: '■ Tour',
+    tour_btn_title: 'Launch interactive guided tour of features and symbols',
+    btn_pause: 'Pause refresh',
+    btn_resume: 'Resume refresh',
+    btn_refresh: 'Refresh now',
+    kpi_ap: 'AP Networks',
+    kpi_ap_sub: 'active in 90 s',
+    kpi_24: '2.4 GHz Band',
+    kpi_24_sub: 'OPI + phones',
+    kpi_5: '5 GHz Band',
+    kpi_5_sub: 'from phones (e.g. S20)',
+    kpi_multi: 'Seen by 2+ nodes',
+    kpi_3d_prefix: '3+ nodes: ',
+    kpi_clients: 'Clients (AR9271)',
+    kpi_clients_sub: 'from scan-01.csv',
+    kpi_ble: 'BLE / Bluetooth',
+    kpi_ble_sub: 'passive BT scan',
+    kpi_nodes: 'Nodes online',
+    kpi_nodes_sub: 'active sensors',
+    kpi_bat_min: 'min. battery: {v}%',
+    kpi_bat_low: '⚠ {n} low bat. (≤20%)',
+    kpi_best_ch: 'Best 2.4 channel',
+    kpi_best_ch_sub: 'from pool 1 / 6 / 11',
+    viz_title: '2D / 3D Spatial Visualization',
+    btn_2d: '2D Plan',
+    btn_3d: '3D Orbit',
+    btn_tri: 'Triangulation',
+    btn_rad: 'Rings',
+    opt_col_sec: 'Color: Security',
+    opt_col_band: 'Color: Band',
+    plan_switch_title: 'Switch between clean 3D orbit and apartment floor plan overlay',
+    sw_orb: 'Orbit',
+    sw_plan: 'Floor plan',
+    ble_on: 'BLE: ON',
+    ble_off: 'BLE: OFF',
+    btn_labels: 'Labels',
+    btn_reset: 'Reset',
+    mode_tri: 'Triangulation mode • 1-node targets show an approximate radius around the observer',
+    mode_rad: 'Signal rings mode • radial distance relative to the strongest point',
+    pathloss_note: 'Distance estimate from Path-Loss model (depends on walls and attenuation)',
+    leg_node_scan: '▲ Scanning node',
+    leg_node: '▲ Node',
+    leg_open: 'OPN (open)',
+    ins_title: 'Target Inspector & RSSI History',
+    ins_click: 'Click a network',
+    ins_empty: 'Select any AP network or BLE device on the map or table below to inspect details, vendor (OUI), observing nodes, and signal history over time.',
+    ins_best_sig: 'Strongest signal',
+    ins_est_dist: 'Estimated distance',
+    ins_band_ch: 'Band / Channel',
+    ins_sec: 'Security',
+    ins_std: 'Standard / Width',
+    ins_std_none: 'none (AR9271)',
+    ins_rtt_yes: '802.11mc YES',
+    ins_rtt_no: 'no',
+    ins_dev_type: 'Device type',
+    ins_proto: 'Protocol',
+    ins_fix_mode: 'Fix mode',
+    ins_warn_2node: '⚠ Only 2 nodes — estimate sits along the line between them (3+ nodes needed for full 2D/3D triangulation).',
+    ins_warn_1node: 'ℹ Only 1 node — only approximate distance radius is known (direction unknown).',
+    ins_last_seen: 'Last seen',
+    ins_observers: 'Observing nodes',
+    ins_hist: 'RSSI History (last hour)',
+    ins_hist_wait: 'Collecting history samples (every 15 s)...',
+    tab_aps: 'AP Networks',
+    tab_clients: 'Clients (AR9271)',
+    tab_ble: 'BLE / BT',
+    tab_channels: 'Channels (2.4 & 5 GHz)',
+    tab_alerts: 'Alerts',
+    tab_nodes: 'Nodes & Calibration',
+    ap_search_ph: 'Search SSID, BSSID, vendor...',
+    flt_all: 'All bands',
+    flt_24: '2.4 GHz only',
+    flt_5: '5 GHz only',
+    flt_6: '6 GHz only',
+    flt_multi: 'Seen by 2+ nodes',
+    flt_rtt: 'Supports 802.11mc (RTT)',
+    flt_open: 'Open (OPN)',
+    ap_count_fmt: '{a} / {b} networks',
+    th_vendor_oui: 'Vendor (OUI)',
+    th_vendor: 'Vendor',
+    th_band_ch: 'Band / Channel',
+    th_std: 'Standard',
+    th_signal_dbm: 'Signal (dBm)',
+    th_signal: 'Signal',
+    th_zone: 'Zone / ~m',
+    th_sec: 'Security',
+    th_speed: 'Speed',
+    th_nodes: 'Nodes',
+    th_pos: 'Position (x,y,z)',
+    th_cli_mac: 'Client MAC',
+    th_packets: 'Packets',
+    th_assoc: 'Associated BSSID',
+    th_probed: 'Probed SSIDs',
+    th_last: 'Last seen',
+    th_name: 'Name',
+    th_type_proto: 'Type / Protocol',
+    th_color: 'Color',
+    cli_empty: 'No clients detected in latest scan-01.csv',
+    ble_empty: 'No BLE devices — connect a phone running DroidTriangulator.',
+    alerts_empty: 'No alerts.',
+    alerts_desc: 'Detected events: new networks, open networks, twin SSID on another BSSID, low battery (≤20%)',
+    btn_clear_alerts: 'Clear alerts',
+    ch_rec_lbl: 'Recommended cleanest non-overlapping 2.4 GHz channel:',
+    ch_rec_note: '(weighted by signal strength and ±2 adjacent channel overlap)',
+    ch_word: 'Channel',
+    ch24_title: '2.4 GHz channel congestion (1–13)',
+    ch5_title: '5 GHz channels (detected)',
+    ch_empty: 'No channels detected',
+    nodes_intro: 'Set physical node coordinates in meters (<code>X</code>, <code>Y</code> — floor, <code>Z</code> — height). For accurate 3D triangulation, place at least 3 phones / Orange Pi in different corners (and different heights for the Z axis).',
+    cfg_cal_title: 'Path-Loss Distance Model Calibration',
+    lbl_pathloss_n: 'Attenuation exponent n (2.0–4.0)',
+    lbl_fallback: 'Fallback AR9271 scan (>25 s)',
+    opt_on: 'Enabled',
+    opt_off: 'Disabled',
+    lbl_apt_w: 'Apartment width X [m]',
+    lbl_apt_d: 'Apartment depth Y [m]',
+    btn_save_cfg: 'Save configuration',
+    saved_msg: 'Saved!',
+    ago_s: '{s}s ago',
+    never: 'never',
+    bat_banner_prefix: '⚠ LOW BATTERY (≤ 20%): ',
+    bat_banner_suffix: ' — plug in the charger!',
+    bat_critical: 'CRITICAL',
+    bat_low_pill: 'LOW',
+    zone_map: { 'bardzo blisko': 'very close', 'blisko': 'close', 'średnio': 'medium', 'daleko': 'far' },
+    rooms: { 'Balkon': 'Balcony', 'Pokój 2': 'Room 2', 'Pokój 3': 'Room 3', 'Łazienka': 'Bathroom', 'WC': 'WC', 'Kuchnia': 'Kitchen', 'Pokój 1': 'Room 1', 'Korytarz': 'Hallway' },
+    tour_close: '✕ Close',
+    tour_prev: '◀ Back',
+    tour_next: 'Next ▶',
+    tour_play: '▶ Auto',
+    tour_pause: '⏸ Pause',
+    tour_finish: '✓ Finish',
+    tour_hint_auto: 'Auto-presentation running • click any section to jump there and pause',
+    tour_hint_paused: 'Paused • click ▶ Auto or Next ▶, or click any UI section',
+    settings_title: 'Settings (Tour, language, login & PIN)',
+    settings_title_short: '⚙ Settings',
+    settings_tour_lbl: 'Guided tour',
+    settings_lang_lbl: 'Language',
+    settings_acct_lbl: 'Login & PIN',
+    btn_change_pin: 'Change login / PIN',
+    btn_logout: 'Log out',
+    lbl_cur_pin: 'Current PIN',
+    lbl_new_login: 'New login',
+    lbl_new_pin_opt: 'New PIN (optional, 4–8 digits)',
+    lbl_new_pin2: 'Confirm new PIN',
+    btn_save_pin: 'Save changes',
+    pin_updated_ok: 'Login credentials updated!',
+    auth_setup_title: 'First-time setup — create PIN',
+    auth_setup_sub: 'No access credentials exist yet. Create your login and a simple PIN (4–8 digits). You can change it later in Settings (⚙).',
+    auth_login_title: 'Sign in — WiFi Diag 3D',
+    auth_login_sub: 'Enter your login and PIN to open the diagnostic dashboard.',
+    auth_login_lbl: 'Login',
+    auth_pin_lbl: 'PIN (4–8 digits)',
+    auth_pin2_lbl: 'Confirm PIN',
+    auth_setup_btn: 'Save & Enter',
+    auth_login_btn: 'Sign in',
+    auth_foot: '100% passive panel :5055 • OPI :5000 untouched',
+    err_invalid_username: 'Login must be 2 to 32 characters long.',
+    err_invalid_pin: 'PIN must contain 4 to 8 digits.',
+    err_pin_mismatch: 'PIN codes do not match.',
+    err_invalid_credentials: 'Invalid login or PIN.',
+    err_wrong_current_pin: 'Current PIN is incorrect.',
+    err_locked: 'Too many attempts. Wait {s} s and try again.',
+    err_generic: 'Connection error. Please try again.',
+    focus_dim: 'Dim',
+    focus_hide: 'Hide',
+    focus_show_all: '✕ Show all',
+    info_close: '✕ Close',
+    info_source: 'Student reference (source: Wikipedia)',
+    canvas_controls: 'Drag: orbit / pan • Wheel: zoom • Click: details • Right-click: isolate',
+    settings_sections_lbl: 'Screen sections',
+    sections_show_all: 'Show all',
+  }
+};
+
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.pl[key] || key;
+  if (vars) {
+    Object.keys(vars).forEach(k => { s = s.replaceAll('{' + k + '}', vars[k]); });
+  }
+  return s;
+}
+
+function applyStaticI18n() {
+  document.documentElement.lang = lang;
+  document.getElementById('langPl').classList.toggle('active', lang === 'pl');
+  document.getElementById('langEn').classList.toggle('active', lang === 'en');
+  const alp = document.getElementById('authLangPl');
+  const ale = document.getElementById('authLangEn');
+  if (alp) alp.classList.toggle('active', lang === 'pl');
+  if (ale) ale.classList.toggle('active', lang === 'en');
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    el.innerHTML = t(el.dataset.i18nHtml);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.getElementById('btnPause').textContent = paused ? t('btn_resume') : t('btn_pause');
+  document.getElementById('tBle').textContent = showBle ? t('ble_on') : t('ble_off');
+  document.getElementById('canvasModeDesc').textContent = layoutMode === 'tri' ? t('mode_tri') : t('mode_rad');
+  document.getElementById('btnTour').textContent = tourActive ? t('tour_btn_active') : t('tour_btn');
+  refreshAuthCardText();
+  renderSectionsList();
+  updateLegend();
+}
+
+function setLang(l) {
+  lang = (l === 'en') ? 'en' : 'pl';
+  try { localStorage.setItem('wifi_diag_lang', lang); } catch (e) {}
+  applyStaticI18n();
+  if (state) renderAll();
+  if (tourActive) renderTourStep();
+}
+
+let state = null;
+let paused = false;
+let viewMode = '2d';
+let layoutMode = 'tri';
+let showBle = false;
+let showFloorPlan = (localStorage.getItem('wifi_diag_floor_plan') !== '0');
+let showLabels = true;
+let activeTab = 'aps';
+let selectedKey = null;
+let focusedKey = null;
+let focusDimMode = 'dim'; // 'dim' or 'hide'
+let hoveredKey = null;
+let sortCol = 'best_rssi';
+let sortAsc = false;
+let cfgDirty = false;
+let hitPoints = [];
+let historySeries = null;
+
+// Educational Wikipedia-style info cards (PL & EN)
+const INFO_TOPICS = {
+  rssi: {
+    pl: {
+      title: 'RSSI — wskaźnik siły odbieranego sygnału',
+      html: `<p><b>RSSI</b> (<i>Received Signal Strength Indicator</i>) to względna miara mocy sygnału radiowego odbieranego przez kartę Wi-Fi lub Bluetooth. Wyrażana jest w <b>dBm</b> (wartości ujemne — im bliżej zera, tym silniejszy sygnał).</p>
+      <ul>
+        <li><code>-30 do -55 dBm</code> — sygnał bardzo dobry (tuż obok routera).</li>
+        <li><code>-56 do -67 dBm</code> — dobry sygnał do pracy i wideo.</li>
+        <li><code>-68 do -78 dBm</code> — sygnał słabszy (ściany / odległość).</li>
+        <li><code>poniżej -80 dBm</code> — granica zasięgu, duże straty pakietów.</li>
+      </ul>
+      <div class="tip-box">Na wykresie <b>RSSI History</b> widać naturalne falowanie spowodowane odbiciami fal (wielodrogowością), ruchem ludzi oraz skakaniem karty monitor po kanałach.</div>`,
+      wiki: 'https://pl.wikipedia.org/wiki/RSSI'
+    },
+    en: {
+      title: 'RSSI — Received Signal Strength Indicator',
+      html: `<p><b>RSSI</b> measures the power present in a received Wi-Fi or Bluetooth radio signal. It is reported in negative <b>dBm</b> — the closer to 0, the stronger the signal.</p>
+      <ul>
+        <li><code>-30 to -55 dBm</code> — excellent (very close to the router).</li>
+        <li><code>-56 to -67 dBm</code> — reliable for everyday browsing &amp; calls.</li>
+        <li><code>-68 to -78 dBm</code> — fair/weak (attenuated by walls or distance).</li>
+        <li><code>below -80 dBm</code> — edge of coverage, packet loss likely.</li>
+      </ul>
+      <div class="tip-box">Fluctuations on the <b>RSSI History</b> chart are normal — caused by multipath reflections, people moving, and monitor channel-hopping.</div>`,
+      wiki: 'https://en.wikipedia.org/wiki/Received_signal_strength_indicator'
+    }
+  },
+  dbm: {
+    pl: {
+      title: 'dBm — decybel-miliwat (skala logarytmiczna)',
+      html: `<p><b>dBm</b> to logarytmiczna jednostka mocy odniesiona do <b>1 miliwata (1 mW)</b>: <code>0 dBm = 1 mW</code>.</p>
+      <ul>
+        <li>Różnica <b>-3 dB</b> oznacza <b>dwukrotnie mniejszą</b> moc.</li>
+        <li>Różnica <b>-10 dB</b> oznacza <b>dziesięciokrotnie mniejszą</b> moc!</li>
+        <li>Dlatego <code>-60 dBm</code> jest aż <b>100× silniejsze</b> niż <code>-80 dBm</code>.</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Decybel'
+    },
+    en: {
+      title: 'dBm — Decibel-Milliwatts (Logarithmic Scale)',
+      html: `<p><b>dBm</b> expresses radio power on a logarithmic scale relative to <b>1 milliwatt (1 mW)</b>: <code>0 dBm = 1 mW</code>.</p>
+      <ul>
+        <li>Every <b>-3 dB</b> drop cuts signal power in <b>half</b>.</li>
+        <li>Every <b>-10 dB</b> drop reduces power by a factor of <b>10</b>!</li>
+        <li>So <code>-60 dBm</code> is <b>100× stronger</b> than <code>-80 dBm</code>.</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/DBm'
+    }
+  },
+  pathloss: {
+    pl: {
+      title: 'Model Path-Loss (tłumienie drogi radiowej)',
+      html: `<p>Ponieważ fale słabną wraz z odległością, system przelicza RSSI na metry wzorem logarytmicznym:</p>
+      <p><code>d = 10 ^ ((tx_ref − RSSI) / (10 · n))</code></p>
+      <ul>
+        <li><b>tx_ref</b> — wzorcowa moc sygnału zmierzona 1 m od nadajnika.</li>
+        <li><b>n</b> — wykładnik tłumienia środowiska: <code>2.0</code> wolna przestrzeń, <code>~3.0</code> zwykłe mieszkanie, <code>3.5–4.0</code> grube ściany żelbetowe.</li>
+      </ul>
+      <div class="tip-box">To oszacowanie przybliżone — pojedyncza ściana nośna potrafi stłumić sygnał o 6–15 dB, co sztucznie „oddala” nadajnik na mapie.</div>`,
+      wiki: 'https://pl.wikipedia.org/wiki/T%C5%82umienie_wolnej_przestrzeni'
+    },
+    en: {
+      title: 'Path-Loss Propagation Model',
+      html: `<p>Radio waves attenuate with distance, so RSSI is converted to estimated meters via the log-distance formula:</p>
+      <p><code>d = 10 ^ ((tx_ref − RSSI) / (10 · n))</code></p>
+      <ul>
+        <li><b>tx_ref</b> — reference RSSI measured 1 meter away from a transmitter.</li>
+        <li><b>n</b> — path-loss exponent: <code>2.0</code> free space, <code>~3.0</code> typical apartment, <code>3.5–4.0</code> thick concrete walls.</li>
+      </ul>
+      <div class="tip-box">Distances are approximate — a single concrete wall can absorb 6–15 dB, making a router appear farther away.</div>`,
+      wiki: 'https://en.wikipedia.org/wiki/Log-distance_path_loss_model'
+    }
+  },
+  triangulation: {
+    pl: {
+      title: 'Trilateracja / Triangulacja (fix_mode)',
+      html: `<p>W lokalizacji radiowej najczęściej stosuje się <b>trilaterację</b> — wyznaczanie punktu na podstawie <b>odległości</b> do znanych węzłów (telefonów i Orange Pi).</p>
+      <ul>
+        <li><code>1-NODE</code> — tylko 1 węzeł widzi sieć; znany jest tylko promień okręgu (nieznany kierunek!).</li>
+        <li><code>2-NODE</code> — 2 węzły wyznaczają odcinek / przecięcie dwóch okręgów.</li>
+        <li><code>2D / 3D (3+ węzły)</code> — pełna estymacja współrzędnych <code>(x, y, z)</code> z błędem <code>±m</code>.</li>
+      </ul>
+      <div class="tip-box">Wskazówka: kliknij kropkę na mapie <b>prawym przyciskiem myszy (PPM)</b>, aby wyszarzyć lub ukryć inne sieci i zobaczyć samą triangulację celu!</div>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Trilateracja'
+    },
+    en: {
+      title: 'Trilateration / Triangulation (fix_mode)',
+      html: `<p>Indoor RF positioning uses <b>trilateration</b> — estimating a transmitter's position from measured <b>distances</b> to known anchor nodes (phones &amp; Orange Pi).</p>
+      <ul>
+        <li><code>1-NODE</code> — only 1 observer sees the AP; only radius is known (direction is ambiguous!).</li>
+        <li><code>2-NODE</code> — 2 observers narrow position along the axis between them.</li>
+        <li><code>2D / 3D (3+ nodes)</code> — full <code>(x, y, z)</code> estimate with error <code>±m</code>.</li>
+      </ul>
+      <div class="tip-box">Tip: <b>right-click</b> any dot on the map to dim or hide all other networks and inspect just that target's triangulation!</div>`,
+      wiki: 'https://en.wikipedia.org/wiki/Trilateration'
+    }
+  },
+  band24: {
+    pl: {
+      title: 'Pasmo 2.4 GHz (Wi-Fi)',
+      html: `<p>Klasyczne pasmo ISM (<code>2412–2472 MHz</code> w Europie). Fale mają dłuższą długość (~12 cm), więc <b>lepiej przechodzą przez ściany</b> i mają większy zasięg.</p>
+      <ul>
+        <li>Wadą jest duże zatłoczenie i mniejsza szerokość pasma (wolniejsze transfery niż 5 GHz).</li>
+        <li>Tylko <b>3 nie-nachodzące kanały</b>: <code>1</code>, <code>6</code> i <code>11</code>.</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/IEEE_802.11'
+    },
+    en: {
+      title: '2.4 GHz Band (Wi-Fi)',
+      html: `<p>Classic unlicensed ISM band (<code>2412–2472 MHz</code> in Europe). Longer wavelengths (~12 cm) <b>penetrate walls better</b> and travel farther.</p>
+      <ul>
+        <li>More crowded and narrower than 5 GHz (lower peak throughput).</li>
+        <li>Only <b>3 non-overlapping channels</b>: <code>1</code>, <code>6</code>, and <code>11</code>.</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/IEEE_802.11'
+    }
+  },
+  band5: {
+    pl: {
+      title: 'Pasmo 5 GHz (Wi-Fi)',
+      html: `<p>Nowoczesne pasmo oferujące znacznie większe prędkości dzięki szerokim kanałom (<code>40 / 80 / 160 MHz</code>) oraz mniejszym zakłóceniom od sąsiadów.</p>
+      <ul>
+        <li>Krótsza fala (~6 cm) jest <b>mocniej tłumiona przez ściany</b>, dlatego ma mniejszy zasięg niż 2.4 GHz.</li>
+        <li>Karta AR9271 w Orange Pi działa tylko na 2.4 GHz — sieci 5 GHz zbierają smartfony!</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/IEEE_802.11ac'
+    },
+    en: {
+      title: '5 GHz Band (Wi-Fi)',
+      html: `<p>Wider band offering much higher throughput via <code>40 / 80 / 160 MHz</code> channels and far less neighbor interference.</p>
+      <ul>
+        <li>Shorter wavelengths (~6 cm) are <b>attenuated more strongly by walls</b>, giving shorter range than 2.4 GHz.</li>
+        <li>Orange Pi's AR9271 is 2.4 GHz only — 5 GHz networks are scanned by the Android phones!</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/IEEE_802.11ac'
+    }
+  },
+  ble: {
+    pl: {
+      title: 'BLE — Bluetooth Low Energy',
+      html: `<p>Energooszczędna wersja standardu Bluetooth (od v4.0) działająca w paśmie <code>2.4 GHz</code>. Urządzenia (zegarki, słuchawki, samochody, tagi) cyklicznie wysyłają krótkie ramki rozgłoszeniowe (<i>advertising</i>).</p>
+      <p>System odbiera je całkowicie pasywnie — bez łączenia się z urządzeniami.</p>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Bluetooth'
+    },
+    en: {
+      title: 'BLE — Bluetooth Low Energy',
+      html: `<p>Ultra-low-power Bluetooth standard (v4.0+) in the <code>2.4 GHz</code> band. Wearables, headphones, vehicles, and trackers broadcast tiny <i>advertising</i> packets.</p>
+      <p>This system captures them passively without pairing or sending any packets.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/Bluetooth_Low_Energy'
+    }
+  },
+  oui: {
+    pl: {
+      title: 'OUI — identyfikator producenta (adres MAC)',
+      html: `<p><b>OUI</b> (<i>Organizationally Unique Identifier</i>) to pierwsze <b>3 bajty (24 bity)</b> adresu MAC przydzielane producentom przez organizację IEEE (np. <code>58:EA:1F</code> → Xiaomi).</p>
+      <div class="tip-box">Jeśli drugi znak adresu to <code>2, 6, A</code> lub <code>E</code>, telefon/urządzenie używa <b>losowego MAC-a prywatności</b> (bit LAA) — wtedy producenta nie da się jednoznacznie określić.</div>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Organizationally_Unique_Identifier'
+    },
+    en: {
+      title: 'OUI — Organizationally Unique Identifier',
+      html: `<p>The <b>OUI</b> is the first <b>3 bytes (24 bits)</b> of a MAC address assigned by IEEE to identify the hardware vendor (e.g. <code>58:EA:1F</code> → Xiaomi).</p>
+      <div class="tip-box">When the 2nd hex digit is <code>2, 6, A</code>, or <code>E</code>, the device uses a <b>randomized privacy MAC</b> (locally administered bit), hiding its real manufacturer.</div>`,
+      wiki: 'https://en.wikipedia.org/wiki/Organizationally_unique_identifier'
+    }
+  },
+  bssid: {
+    pl: {
+      title: 'AP (Access Point), SSID oraz BSSID',
+      html: `<p><b>AP</b> (<i>Access Point</i>, czyli <b>punkt dostępowy</b>) — to urządzenie (np. router, repeater lub antena sufitowa), które tworzy sieć Wi-Fi i łączy urządzenia bezprzewodowe z siecią.</p>
+      <p><b>SSID</b> to czytelna dla człowieka nazwa sieci Wi-Fi (np. <code>M1</code>, <code>M5</code>).</p>
+      <p><b>BSSID</b> to fizyczny adres MAC konkretnego radia punktu dostępowego (AP). Jeden router dwuzakresowy lub system Mesh/repeater ma <b>kilka różnych BSSID-ów</b> dla jednej nazwy SSID!</p>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Punkt_dost%C4%99powy'
+    },
+    en: {
+      title: 'AP (Access Point), SSID & BSSID',
+      html: `<p><b>AP</b> (<i>Access Point</i>) — the radio device (router, repeater, or ceiling antenna) that broadcasts a Wi-Fi network and connects wireless clients to the LAN.</p>
+      <p><b>SSID</b> is the human-readable Wi-Fi network name (e.g. <code>M1</code>, <code>M5</code>).</p>
+      <p><b>BSSID</b> is the hardware MAC address of a specific AP radio interface. Dual-band routers, Mesh nodes, and repeaters broadcast <b>multiple BSSIDs</b> under the same SSID!</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/Wireless_access_point'
+    }
+  },
+  rtt: {
+    pl: {
+      title: 'IEEE 802.11mc — Wi-Fi RTT (FTM)',
+      html: `<p><b>802.11mc (Round-Trip Time)</b> to standard pomiaru odległości w budynkach na podstawie <b>czasu przelotu</b> fali radiowej zamiast samej siły sygnału (RSSI).</p>
+      <p>Dzięki prędkości światła pozwala osiągać dokładność rzędu <b>1–2 metrów</b> na kompatybilnych routerach i smartfonach.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/IEEE_802.11mc'
+    },
+    en: {
+      title: 'IEEE 802.11mc — Wi-Fi RTT (FTM)',
+      html: `<p><b>802.11mc (Round-Trip Time)</b> measures indoor distance by timing radio wave <b>time-of-flight</b> instead of relying purely on signal strength (RSSI).</p>
+      <p>Compatible routers and Android phones can achieve <b>~1–2 meter</b> ranging accuracy.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/IEEE_802.11mc'
+    }
+  },
+  security: {
+    pl: {
+      title: 'Protokoły zabezpieczeń Wi-Fi',
+      html: `<ul>
+        <li><b>WPA3 / SAE</b> — najbezpieczniejszy współczesny standard (odporny na ataki słownikowe offline).</li>
+        <li><b>WPA2 (AES/CCMP)</b> — bezpieczny standard domowy (zalecane silne hasło).</li>
+        <li><b>WPA / WEP</b> — przestarzałe, podatne szyfrowania (nie stosować).</li>
+        <li><b>OPN (otwarta)</b> — brak hasła i szyfrowania (ruch w eterze jest jawny!).</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/WPA3'
+    },
+    en: {
+      title: 'Wi-Fi Security Protocols',
+      html: `<ul>
+        <li><b>WPA3 / SAE</b> — strongest modern standard (protects against offline dictionary attacks).</li>
+        <li><b>WPA2 (AES/CCMP)</b> — solid home/enterprise standard with a strong passphrase.</li>
+        <li><b>WPA / WEP</b> — legacy, weak/broken encryption (avoid).</li>
+        <li><b>OPN (open)</b> — no password or wireless encryption!</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/Wi-Fi_Protected_Access'
+    }
+  },
+  beacons: {
+    pl: {
+      title: 'Ramki Beacon i IV (airodump-ng)',
+      html: `<p><b>Beacon</b> to ramka zarządzająca wysyłana zwykle co ~100 ms przez każdy router — ogłasza nazwę sieci (SSID), obsługiwane prędkości i typ szyfrowania.</p>
+      <p><b>IV</b> (<i>Initialization Vector</i>) to wektor inicjalizujący z ramek z danymi (historycznie używany m.in. w analizie WEP).</p>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Ramka_beacon'
+    },
+    en: {
+      title: 'Beacon Frames & IVs (airodump-ng)',
+      html: `<p><b>Beacons</b> are management frames broadcast roughly every 100 ms by an access point announcing its SSID, supported rates, and security capabilities.</p>
+      <p><b>IV</b> (<i>Initialization Vector</i>) counts data-frame initialization vectors observed by <code>airodump-ng</code>.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/Beacon_frame'
+    }
+  },
+  probed: {
+    pl: {
+      title: 'Probe Request (rozgłaszane SSID)',
+      html: `<p>Kiedy telefon lub laptop nie jest podłączony do Wi-Fi, wysyła ramki <b>Probe Request</b> z pytaniem, czy w pobliżu znajdują się zapamiętane wcześniej sieci.</p>
+      <p>Karta w trybie monitor (<code>AR9271</code>) odbiera je pasywnie.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/Probe_request'
+    },
+    en: {
+      title: 'Probe Requests (Probed SSIDs)',
+      html: `<p>Unassociated phones and laptops periodically transmit <b>Probe Request</b> frames asking if previously saved Wi-Fi networks are within range.</p>
+      <p>Monitor-mode adapters (<code>AR9271</code>) observe these frames passively.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/IEEE_802.11'
+    }
+  },
+  channels: {
+    pl: {
+      title: 'Kanały 2.4 GHz i zjawisko nakładania',
+      html: `<p>W paśmie 2.4 GHz kolejne kanały dzielone są co <b>5 MHz</b>, ale pojedyncza sieć Wi-Fi potrzebuje ok. <b>20–22 MHz</b> szerokości!</p>
+      <p>Dlatego sieci na kanałach np. <code>2, 3, 4</code> mocno się wzajemnie zagłuszają. Tylko trójka <b><code>1 / 6 / 11</code></b> nie nachodzi na siebie.</p>`,
+      wiki: 'https://pl.wikipedia.org/wiki/IEEE_802.11#Kana%C5%82y'
+    },
+    en: {
+      title: '2.4 GHz Channels & Overlap',
+      html: `<p>Adjacent 2.4 GHz channels are spaced only <b>5 MHz</b> apart, yet a Wi-Fi signal spans <b>20–22 MHz</b>!</p>
+      <p>Networks on nearby channels (like <code>2, 3, 4</code>) interfere heavily. Only <b><code>1 / 6 / 11</code></b> are completely non-overlapping.</p>`,
+      wiki: 'https://en.wikipedia.org/wiki/List_of_WLAN_channels#2.4_GHz_(802.11b/g/n/ax)'
+    }
+  },
+  clients_ar9271: {
+    pl: {
+      title: 'Klienci Wi-Fi i tryb monitor (AR9271)',
+      html: `<p>Zakładka pokazuje telefony, laptopy i urządzenia IoT odbierane pasywnie przez kartę USB <b>Atheros AR9271</b> pracującą w <b>trybie monitor</b> (<code>airodump-ng</code> → <code>scan-01.csv</code>).</p>
+      <ul>
+        <li><b>Powiązany BSSID</b> — router, z którym klient jest aktualnie połączony (<code>not associated</code> = szuka sieci).</li>
+        <li><b>Rozgłaszane (Probed)</b> — nazwy sieci, o które urządzenie pyta w eterze.</li>
+        <li>Tryb monitor słucha wszystkich ramek w eterze bez łączenia się i bez wysyłania pakietów.</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Tryb_nas%C5%82uchowy'
+    },
+    en: {
+      title: 'Wi-Fi Clients & Monitor Mode (AR9271)',
+      html: `<p>Shows phones, laptops, and IoT stations passively observed by the USB <b>Atheros AR9271</b> adapter in <b>monitor mode</b> (<code>airodump-ng</code> → <code>scan-01.csv</code>).</p>
+      <ul>
+        <li><b>Associated BSSID</b> — the AP the client is connected to (<code>not associated</code> = scanning).</li>
+        <li><b>Probed SSIDs</b> — network names the device is actively searching for.</li>
+        <li>Monitor mode listens to radio frames passively without associating or transmitting.</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/Monitor_mode'
+    }
+  },
+  alerts_info: {
+    pl: {
+      title: 'Alerty bezpieczeństwa Wi-Fi i baterii',
+      html: `<p>Automatyczny dziennik ważnych zmian wykrytych przez system w czasie rzeczywistym:</p>
+      <ul>
+        <li><b>NEW_AP</b> — pojawiła się nowa sieć Wi-Fi w zasięgu.</li>
+        <li><b>OPEN_AP</b> — sieć bez szyfrowania / hasła (ruch jawny).</li>
+        <li><b>TWIN_SSID</b> — ten sam SSID na nowym adresie BSSID (np. wzmacniacz / mesh albo potencjalny <i>evil twin</i>).</li>
+        <li><b>LOW_BAT</b> — bateria jednego ze skanujących smartfonów spadła do <b>≤ 20%</b>.</li>
+      </ul>`,
+      wiki: 'https://pl.wikipedia.org/wiki/Evil_twin_(atak_komputerowy)'
+    },
+    en: {
+      title: 'Wi-Fi Security & Battery Alerts',
+      html: `<p>Real-time log of notable RF and hardware events detected automatically:</p>
+      <ul>
+        <li><b>NEW_AP</b> — a new access point appeared in range.</li>
+        <li><b>OPEN_AP</b> — unencrypted network with no password.</li>
+        <li><b>TWIN_SSID</b> — an existing SSID appeared from a new BSSID (extender/mesh or possible <i>evil twin</i>).</li>
+        <li><b>LOW_BAT</b> — one of the scanning phones dropped to <b>≤ 20%</b> battery.</li>
+      </ul>`,
+      wiki: 'https://en.wikipedia.org/wiki/Evil_twin_(wireless_networks)'
+    }
+  }
+};
+
+// ---------- Screen Sections Visibility Manager (Settings popover) ----------
+const SCREEN_SECTIONS = [
+  {
+    id: 'kpis',
+    pl: { title: 'Kafelki KPI (podsumowanie)', desc: '8 głównych liczników u góry: AP, 2.4/5 GHz, 2+ węzły, klienci, BLE, online i kanał.' },
+    en: { title: 'KPI Summary Cards', desc: '8 top headline metrics: APs, 2.4/5 GHz, 2+ nodes, clients, BLE, online & channel.' }
+  },
+  {
+    id: 'nodes',
+    pl: { title: 'Pasek węzłów i baterii', desc: 'Karty Orange Pi i telefonów: status online, pozycja (x,y,z), sensory i poziom baterii.' },
+    en: { title: 'Sensor Nodes & Battery', desc: 'Orange Pi and phone cards: online status, (x,y,z), sensors, and battery level.' }
+  },
+  {
+    id: 'viz',
+    pl: { title: 'Mapa przestrzeni 2D / 3D', desc: 'Plan mieszkania, orbita 3D, triangulacja, pierścienie sygnału i izolacja celu (PPM).' },
+    en: { title: '2D / 3D Spatial Map', desc: 'Apartment floor plan, 3D orbit, triangulation, signal rings & right-click isolate.' }
+  },
+  {
+    id: 'inspector',
+    pl: { title: 'Inspektor celu i historia RSSI', desc: 'Szczegóły klikniętej sieci, lista obserwujących węzłów i wykres RSSI z ostatniej godziny.' },
+    en: { title: 'Target Inspector & RSSI', desc: 'Details of the selected network, observing nodes, and 1-hour RSSI history chart.' }
+  },
+  {
+    id: 'tab_aps', tab: 'aps',
+    pl: { title: 'Zakładka: Sieci AP', desc: 'Tabela wykrytych routerów Wi-Fi z wyszukiwarką, filtrami pasm, OUI i sortowaniem.' },
+    en: { title: 'Tab: AP Networks', desc: 'Sortable, searchable table of detected Wi-Fi routers, bands, OUI, and security.' }
+  },
+  {
+    id: 'tab_clients', tab: 'clients',
+    pl: { title: 'Zakładka: Klienci (AR9271)', desc: 'Urządzenia klienckie wykryte pasywnie przez kartę monitor i ich zapytania Probe.' },
+    en: { title: 'Tab: Clients (AR9271)', desc: 'Client devices passively seen by the monitor card along with probed SSIDs.' }
+  },
+  {
+    id: 'tab_ble', tab: 'ble',
+    pl: { title: 'Zakładka: BLE / BT', desc: 'Lista pobliskich urządzeń Bluetooth Low Energy (zegarki, słuchawki, auta, telefony).' },
+    en: { title: 'Tab: BLE / BT', desc: 'Nearby Bluetooth Low Energy devices (wearables, audio, cars, phones).' }
+  },
+  {
+    id: 'tab_channels', tab: 'channels',
+    pl: { title: 'Zakładka: Kanały (2.4 & 5 GHz)', desc: 'Wykresy zatłoczenia kanałów i rekomendacja najczystszego kanału 1 / 6 / 11.' },
+    en: { title: 'Tab: Channels (2.4 & 5 GHz)', desc: 'Channel congestion bar charts and cleanest 1 / 6 / 11 recommendation.' }
+  },
+  {
+    id: 'tab_alerts', tab: 'alerts',
+    pl: { title: 'Zakładka: Alerty', desc: 'Dziennik nowych/otwartych sieci, dubli SSID oraz alarmów niskiej baterii (≤20%).' },
+    en: { title: 'Tab: Alerts', desc: 'Log of new/open networks, twin SSIDs, and low-battery warnings (≤20%).' }
+  },
+  {
+    id: 'tab_nodes', tab: 'nodes',
+    pl: { title: 'Zakładka: Węzły i kalibracja', desc: 'Edycja współrzędnych (X, Y, Z), wymiarów mieszkania i wykładnika tłumienia n.' },
+    en: { title: 'Tab: Nodes & Calibration', desc: 'Edit node (X, Y, Z) coordinates, apartment size, and path-loss exponent n.' }
+  }
+];
+
+let visibleSections = (() => {
+  const def = {};
+  SCREEN_SECTIONS.forEach(s => { def[s.id] = true; });
+  try {
+    const saved = JSON.parse(localStorage.getItem('wifi_diag_visible_sections') || '{}');
+    if (saved && typeof saved === 'object') {
+      SCREEN_SECTIONS.forEach(s => {
+        if (typeof saved[s.id] === 'boolean') def[s.id] = saved[s.id];
+      });
+    }
+  } catch (e) {}
+  return def;
+})();
+
+function saveVisibleSections() {
+  try { localStorage.setItem('wifi_diag_visible_sections', JSON.stringify(visibleSections)); } catch (e) {}
+}
+
+function toggleSectionsPanel(force) {
+  const p = document.getElementById('sectionsPanel');
+  if (!p) return;
+  const open = (typeof force === 'boolean') ? force : p.classList.contains('hidden');
+  p.classList.toggle('hidden', !open);
+  updateSectionsCounter(open);
+}
+
+function updateSectionsCounter(isOpen) {
+  const btn = document.getElementById('btnToggleSections');
+  if (!btn) return;
+  const p = document.getElementById('sectionsPanel');
+  const open = (typeof isOpen === 'boolean') ? isOpen : (p && !p.classList.contains('hidden'));
+  const onCnt = SCREEN_SECTIONS.filter(s => visibleSections[s.id] !== false).length;
+  btn.textContent = `${onCnt} / ${SCREEN_SECTIONS.length} ${open ? '▴' : '▾'}`;
+}
+
+function renderSectionsList() {
+  const box = document.getElementById('sectionsList');
+  if (!box) return;
+  box.innerHTML = SCREEN_SECTIONS.map(s => {
+    const meta = s[lang] || s.pl;
+    const on = visibleSections[s.id] !== false;
+    return `
+      <div class="sec-item ${on ? '' : 'off'}">
+        <div class="sec-meta">
+          <div class="sec-title">${esc(meta.title)}</div>
+          <div class="sec-desc">${esc(meta.desc)}</div>
+        </div>
+        <div class="sec-toggle-wrap">
+          <label class="switch" title="${esc(meta.title)}">
+            <input type="checkbox" ${on ? 'checked' : ''} onchange="setSectionVisible('${s.id}', this.checked)">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>`;
+  }).join('');
+  updateSectionsCounter();
+}
+
+function setSectionVisible(id, isVis) {
+  visibleSections[id] = !!isVis;
+  saveVisibleSections();
+  applySectionVisibility();
+  renderSectionsList();
+}
+
+function showAllSections() {
+  SCREEN_SECTIONS.forEach(s => { visibleSections[s.id] = true; });
+  saveVisibleSections();
+  applySectionVisibility();
+  renderSectionsList();
+}
+
+function applySectionVisibility() {
+  const showKpis = visibleSections.kpis !== false;
+  const showNodes = visibleSections.nodes !== false;
+  const showViz = visibleSections.viz !== false;
+  const showIns = visibleSections.inspector !== false;
+
+  document.getElementById('kpisBox')?.classList.toggle('hidden', !showKpis);
+  document.getElementById('nodesStrip')?.classList.toggle('hidden', !showNodes);
+  document.getElementById('vizPanel')?.classList.toggle('hidden', !showViz);
+  document.getElementById('inspectorPanel')?.classList.toggle('hidden', !showIns);
+
+  const mg = document.getElementById('mainGrid');
+  if (mg) {
+    mg.classList.toggle('hidden', !showViz && !showIns);
+    mg.classList.toggle('single-col', showViz !== showIns);
+  }
+
+  // Individual tabs
+  const tabDefs = SCREEN_SECTIONS.filter(s => s.tab);
+  let visibleTabKeys = [];
+  tabDefs.forEach(s => {
+    const on = visibleSections[s.id] !== false;
+    const btn = document.querySelector(`.tab[data-tab="${s.tab}"]`);
+    if (btn) btn.classList.toggle('hidden', !on);
+    if (on) visibleTabKeys.push(s.tab);
+  });
+
+  const tabsBar = document.getElementById('tabsBar');
+  const tabBody = document.getElementById('tabBodyWrap');
+  if (visibleTabKeys.length === 0) {
+    tabsBar?.classList.add('hidden');
+    tabBody?.classList.add('hidden');
+  } else {
+    tabsBar?.classList.remove('hidden');
+    tabBody?.classList.remove('hidden');
+    if (!visibleTabKeys.includes(activeTab)) {
+      switchTab(visibleTabKeys[0]);
+    }
+  }
+
+  if (showViz && state) drawScene();
+  if (showIns && state) drawSparkline();
+  if (visibleTabKeys.includes('channels') && activeTab === 'channels' && state) renderChannelCharts();
+}
+
+function openInfo(topicKey, ev) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  const topic = INFO_TOPICS[topicKey];
+  if (!topic) return;
+  const c = topic[lang] || topic.pl;
+  document.getElementById('infoTitle').textContent = c.title;
+  document.getElementById('infoBody').innerHTML = c.html;
+  const wl = document.getElementById('infoWikiLink');
+  wl.href = c.wiki;
+  wl.textContent = (lang === 'en' ? 'Wikipedia (EN) ↗' : 'Wikipedia (PL) ↗');
+  document.getElementById('infoModal').classList.remove('hidden');
+}
+
+function closeInfo() {
+  document.getElementById('infoModal').classList.add('hidden');
+}
+
+function setFocusDimMode(m) {
+  focusDimMode = (m === 'hide') ? 'hide' : 'dim';
+  updateFocusHud();
+  drawScene();
+}
+
+function clearFocus() {
+  focusedKey = null;
+  updateFocusHud();
+  drawScene();
+}
+
+function updateFocusHud() {
+  const hud = document.getElementById('focusHud');
+  if (!hud) return;
+  if (!focusedKey || !state) { hud.classList.add('hidden'); return; }
+  const ap = (state.aps || []).find(a => a.target_key === focusedKey);
+  const bl = !ap ? (state.ble || []).find(b => b.target_key === focusedKey) : null;
+  const item = ap || bl;
+  if (!item) { focusedKey = null; hud.classList.add('hidden'); return; }
+  document.getElementById('focusHudName').textContent = ap ? ap.ssid : item.name;
+  document.getElementById('focusDimBtn').classList.toggle('active', focusDimMode === 'dim');
+  document.getElementById('focusHideBtn').classList.toggle('active', focusDimMode === 'hide');
+  hud.classList.remove('hidden');
+}
+
+// Camera state
+let camYaw = 0.72, camPitch = 0.52, camZoom = 1.0, panX = 0, panY = 0;
+let dragging = false, moved = false, lastMX = 0, lastMY = 0;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function rssiColor(r) {
+  if (r >= -55) return '#10b981';
+  if (r >= -67) return '#22d3ee';
+  if (r >= -78) return '#f59e0b';
+  return '#ef4444';
+}
+
+function secColor(priv) {
+  const p = (priv || '').toUpperCase();
+  if (p.includes('WPA3') || p.includes('SAE')) return '#10b981';
+  if (p.includes('WPA2')) return '#00d4ff';
+  if (p.includes('WPA') || p.includes('WEP')) return '#f59e0b';
+  if (p.includes('OPN') || p === 'OPEN' || p === '') return '#ef4444';
+  return '#60a5fa';
+}
+
+function secPill(priv, cipher, auth) {
+  const p = (priv || '').toUpperCase();
+  let cls = 'p-wpa2';
+  if (p.includes('WPA3') || p.includes('SAE')) cls = 'p-wpa3';
+  else if (p.includes('OPN') || p === 'OPEN' || p === '') cls = 'p-opn';
+  else if (p.includes('WPA2')) cls = 'p-wpa2';
+  else if (p.includes('WPA') || p.includes('WEP')) cls = 'p-wpa';
+  const lbl = [priv || 'OPN', cipher, auth].filter(Boolean).join(' ');
+  return `<span class="pill ${cls}" title="${esc(lbl)}">${esc(priv || 'OPN')}</span>`;
+}
+
+function bandColor(b) {
+  if (b === '5 GHz') return '#a855f7';
+  if (b === '6 GHz') return '#f59e0b';
+  if (b && b.startsWith('BLE')) return '#ec4899';
+  return '#3b82f6';
+}
+
+function pointColor(obj) {
+  if (obj.isBle) return '#ec4899';
+  return document.getElementById('colorBy').value === 'band'
+    ? bandColor(obj.band) : secColor(obj.privacy);
+}
+
+function updateLegend() {
+  const box = document.getElementById('legendBox');
+  const cb = document.getElementById('colorBy').value;
+  if (cb === 'band') {
+    box.innerHTML = `
+      <span><i class="sw" style="background:#3b82f6"></i>2.4 GHz</span>
+      <span><i class="sw" style="background:#a855f7"></i>5 GHz</span>
+      <span><i class="sw" style="background:#f59e0b"></i>6 GHz</span>
+      <span><i class="sw" style="background:#ec4899"></i>BLE</span>
+      <span>${t('leg_node_scan')}</span>`;
+  } else {
+    box.innerHTML = `
+      <span><i class="sw" style="background:#10b981"></i>WPA3 / SAE</span>
+      <span><i class="sw" style="background:#00d4ff"></i>WPA2</span>
+      <span><i class="sw" style="background:#f59e0b"></i>WPA / WEP</span>
+      <span><i class="sw" style="background:#ef4444"></i>${t('leg_open')}</span>
+      <span><i class="sw" style="background:#ec4899"></i>BLE</span>
+      <span>${t('leg_node')}</span>`;
+  }
+}
+
+function togglePause() {
+  paused = !paused;
+  const b = document.getElementById('btnPause');
+  b.textContent = paused ? t('btn_resume') : t('btn_pause');
+  b.classList.toggle('active', paused);
+  document.getElementById('connDot').className = paused ? 'dot paused' : 'dot';
+}
+
+function setViewMode(m) {
+  viewMode = m;
+  document.getElementById('m2d').classList.toggle('active', m === '2d');
+  document.getElementById('m3d').classList.toggle('active', m === '3d');
+  drawScene();
+}
+
+function setLayoutMode(m) {
+  layoutMode = m;
+  document.getElementById('lTri').classList.toggle('active', m === 'tri');
+  document.getElementById('lRad').classList.toggle('active', m === 'rad');
+  document.getElementById('canvasModeDesc').textContent = m === 'tri' ? t('mode_tri') : t('mode_rad');
+  drawScene();
+}
+
+function syncPlanSwitchUI() {
+  const sw = document.getElementById('planSwitch');
+  if (sw) sw.checked = showFloorPlan;
+  const lo = document.getElementById('swLblOrb');
+  const lp = document.getElementById('swLblPlan');
+  if (lo) lo.classList.toggle('on', !showFloorPlan);
+  if (lp) lp.classList.toggle('on', showFloorPlan);
+}
+
+function setFloorPlan(enabled) {
+  showFloorPlan = !!enabled;
+  try { localStorage.setItem('wifi_diag_floor_plan', showFloorPlan ? '1' : '0'); } catch (e) {}
+  syncPlanSwitchUI();
+  drawScene();
+}
+
+function toggleShowBle() {
+  showBle = !showBle;
+  const b = document.getElementById('tBle');
+  b.textContent = showBle ? t('ble_on') : t('ble_off');
+  b.classList.toggle('active', showBle);
+  drawScene();
+}
+
+function toggleLabels() {
+  showLabels = !showLabels;
+  document.getElementById('tLbl').classList.toggle('active', showLabels);
+  drawScene();
+}
+
+function resetCamera() {
+  camYaw = 0.72; camPitch = 0.52; camZoom = 1.0; panX = 0; panY = 0;
+  drawScene();
+}
+
+function switchTab(t) {
+  activeTab = t;
+  document.querySelectorAll('.tab').forEach(el => el.classList.toggle('active', el.dataset.tab === t));
+  ['aps','clients','ble','channels','alerts','nodes'].forEach(k => {
+    document.getElementById('tab-' + k).classList.toggle('hidden', k !== t);
+  });
+  if (t === 'channels') renderChannelCharts();
+  if (t === 'nodes' && state) renderNodeConfigForm();
+}
+
+function sortAps(col) {
+  if (sortCol === col) sortAsc = !sortAsc;
+  else { sortCol = col; sortAsc = (col === 'ssid' || col === 'bssid' || col === 'vendor'); }
+  renderApTable();
+}
+
+// ---------- Auth & Settings Popover ----------
+let authConfigured = false;
+let authAuthenticated = false;
+let authUsername = '';
+
+function mapAuthError(code, retryAfter) {
+  if (code === 'invalid_username') return t('err_invalid_username');
+  if (code === 'invalid_pin') return t('err_invalid_pin');
+  if (code === 'pin_mismatch') return t('err_pin_mismatch');
+  if (code === 'invalid_credentials') return t('err_invalid_credentials');
+  if (code === 'wrong_current_pin') return t('err_wrong_current_pin');
+  if (code === 'locked') return t('err_locked', { s: retryAfter || 30 });
+  return t('err_generic');
+}
+
+function refreshAuthCardText() {
+  const title = document.getElementById('authTitle');
+  const sub = document.getElementById('authSubtitle');
+  const btn = document.getElementById('authSubmitBtn');
+  const cWrap = document.getElementById('authPinConfirmWrap');
+  const cInp = document.getElementById('authPinConfirm');
+  const pinInp = document.getElementById('authPin');
+  if (!title || !sub || !btn) return;
+  if (!authConfigured) {
+    title.textContent = t('auth_setup_title');
+    sub.textContent = t('auth_setup_sub');
+    btn.textContent = t('auth_setup_btn');
+    cWrap.classList.remove('hidden');
+    cInp.required = true;
+    pinInp.autocomplete = 'new-password';
+  } else {
+    title.textContent = t('auth_login_title');
+    sub.textContent = t('auth_login_sub');
+    btn.textContent = t('auth_login_btn');
+    cWrap.classList.add('hidden');
+    cInp.required = false;
+    cInp.value = '';
+    pinInp.autocomplete = 'current-password';
+  }
+}
+
+function showAuthOverlay(configured, msg = '') {
+  authConfigured = !!configured;
+  authAuthenticated = false;
+  if (tourActive) stopTour();
+  toggleSettingsMenu(false);
+  refreshAuthCardText();
+  const overlay = document.getElementById('authOverlay');
+  overlay.classList.remove('hidden');
+  const msgEl = document.getElementById('authMsg');
+  msgEl.className = 'auth-msg err';
+  msgEl.textContent = msg;
+  document.getElementById('authPin').value = '';
+  const uInp = document.getElementById('authUsername');
+  if (authUsername && !uInp.value) uInp.value = authUsername;
+  setTimeout(() => (uInp.value ? document.getElementById('authPin') : uInp).focus(), 60);
+}
+
+function hideAuthOverlay() {
+  authAuthenticated = true;
+  document.getElementById('authOverlay').classList.add('hidden');
+  document.getElementById('authMsg').textContent = '';
+  const uBadge = document.getElementById('settingsUser');
+  if (uBadge) {
+    if (authUsername) {
+      uBadge.textContent = '👤 ' + authUsername;
+      uBadge.classList.remove('hidden');
+    } else {
+      uBadge.classList.add('hidden');
+    }
+  }
+  const chgU = document.getElementById('chgNewUser');
+  if (chgU && authUsername) chgU.value = authUsername;
+}
+
+async function checkAuthStatus() {
+  try {
+    const res = await fetch('/api/auth/status', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    authConfigured = !!data.configured;
+    authUsername = data.username || '';
+    if (data.authenticated) {
+      hideAuthOverlay();
+      fetchState();
+    } else {
+      showAuthOverlay(authConfigured);
+    }
+  } catch (e) {
+    document.getElementById('connDot').className = 'dot offline';
+  }
+}
+
+async function submitAuth(ev) {
+  ev.preventDefault();
+  const msgEl = document.getElementById('authMsg');
+  msgEl.className = 'auth-msg';
+  msgEl.textContent = '';
+  const username = document.getElementById('authUsername').value.trim();
+  const pin = document.getElementById('authPin').value.trim();
+  const pin_confirm = document.getElementById('authPinConfirm').value.trim();
+  const url = authConfigured ? '/api/auth/login' : '/api/auth/setup';
+  const payload = authConfigured ? { username, pin } : { username, pin, pin_confirm };
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      msgEl.className = 'auth-msg err';
+      msgEl.textContent = mapAuthError(data.error, data.retry_after);
+      return;
+    }
+    authConfigured = true;
+    authUsername = data.username || username;
+    hideAuthOverlay();
+    fetchState();
+  } catch (e) {
+    msgEl.className = 'auth-msg err';
+    msgEl.textContent = t('err_generic');
+  }
+}
+
+function toggleSettingsMenu(force) {
+  const menu = document.getElementById('settingsMenu');
+  const btn = document.getElementById('btnSettings');
+  if (!menu || !btn) return;
+  const open = (typeof force === 'boolean') ? force : menu.classList.contains('hidden');
+  menu.classList.toggle('hidden', !open);
+  btn.classList.toggle('open', open);
+  if (!open) {
+    document.getElementById('pinChangeForm')?.classList.add('hidden');
+    document.getElementById('sectionsPanel')?.classList.add('hidden');
+    updateSectionsCounter(false);
+    const pm = document.getElementById('pinChangeMsg');
+    if (pm) { pm.textContent = ''; pm.className = 'settings-msg'; }
+  }
+}
+
+function togglePinForm(force) {
+  const form = document.getElementById('pinChangeForm');
+  if (!form) return;
+  const open = (typeof force === 'boolean') ? force : form.classList.contains('hidden');
+  form.classList.toggle('hidden', !open);
+  if (open) {
+    document.getElementById('chgNewUser').value = authUsername || '';
+    document.getElementById('chgCurPin').value = '';
+    document.getElementById('chgNewPin').value = '';
+    document.getElementById('chgNewPin2').value = '';
+    const pm = document.getElementById('pinChangeMsg');
+    pm.textContent = ''; pm.className = 'settings-msg';
+    setTimeout(() => document.getElementById('chgCurPin').focus(), 30);
+  }
+}
+
+async function submitPinUpdate(ev) {
+  ev.preventDefault();
+  const pm = document.getElementById('pinChangeMsg');
+  pm.className = 'settings-msg'; pm.textContent = '';
+  const current_pin = document.getElementById('chgCurPin').value.trim();
+  const new_username = document.getElementById('chgNewUser').value.trim();
+  const new_pin = document.getElementById('chgNewPin').value.trim();
+  const new_pin_confirm = document.getElementById('chgNewPin2').value.trim();
+  try {
+    const res = await fetch('/api/auth/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_pin, new_username, new_pin, new_pin_confirm }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.error === 'auth_required') {
+      showAuthOverlay(true);
+      return;
+    }
+    if (!res.ok || !data.ok) {
+      pm.className = 'settings-msg err';
+      pm.textContent = mapAuthError(data.error, data.retry_after);
+      return;
+    }
+    authUsername = data.username || new_username;
+    const uBadge = document.getElementById('settingsUser');
+    if (uBadge) { uBadge.textContent = '👤 ' + authUsername; uBadge.classList.remove('hidden'); }
+    pm.className = 'settings-msg ok';
+    pm.textContent = t('pin_updated_ok');
+    document.getElementById('chgCurPin').value = '';
+    document.getElementById('chgNewPin').value = '';
+    document.getElementById('chgNewPin2').value = '';
+  } catch (e) {
+    pm.className = 'settings-msg err';
+    pm.textContent = t('err_generic');
+  }
+}
+
+async function doLogout() {
+  try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+  state = null;
+  showAuthOverlay(true);
+}
+
+async function fetchState() {
+  if (!authAuthenticated) return;
+  try {
+    const res = await fetch('/api/state', { cache: 'no-store' });
+    if (res.status === 401) {
+      const data = await res.json().catch(() => ({}));
+      showAuthOverlay(data.configured !== false);
+      return;
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    state = await res.json();
+    if (!paused) document.getElementById('connDot').className = 'dot';
+    renderAll();
+    if (selectedKey) fetchHistory(selectedKey);
+  } catch (e) {
+    document.getElementById('connDot').className = 'dot offline';
+  }
+}
+
+async function fetchHistory(key) {
+  if (!authAuthenticated) return;
+  try {
+    const res = await fetch('/api/history?key=' + encodeURIComponent(key), { cache: 'no-store' });
+    if (res.status === 401) {
+      const data = await res.json().catch(() => ({}));
+      showAuthOverlay(data.configured !== false);
+      return;
+    }
+    if (!res.ok) return;
+    historySeries = await res.json();
+    drawSparkline();
+  } catch (e) {}
+}
+
+function selectTarget(key) {
+  selectedKey = key;
+  historySeries = null;
+  renderInspector();
+  renderApTable();
+  drawScene();
+  fetchHistory(key);
+}
+
+function renderAll() {
+  if (!state) return;
+  document.getElementById('srvTime').textContent = state.server_time;
+  const s = state.summary;
+  document.getElementById('kApTotal').textContent = s.ap_total;
+  document.getElementById('kAp24').textContent = s.ap_24;
+  document.getElementById('kAp5').textContent = s.ap_5;
+  document.getElementById('kMulti').textContent = s.ap_multi_node;
+  document.getElementById('k3d').textContent = t('kpi_3d_prefix') + s.ap_3d_locked;
+  document.getElementById('kClients').textContent = s.clients_total;
+  document.getElementById('kBle').textContent = s.ble_total;
+  document.getElementById('kNodes').textContent = s.nodes_online;
+  document.getElementById('kBestCh').textContent = 'CH ' + state.best_ch24;
+  document.getElementById('alertCnt').textContent = state.alerts.length;
+
+  renderNodesStrip();
+  renderApTable();
+  renderClientsTable();
+  renderBleTable();
+  renderAlerts();
+  renderInspector();
+  updateLegend();
+  drawScene();
+  if (activeTab === 'channels') renderChannelCharts();
+  if (activeTab === 'nodes' && !cfgDirty) renderNodeConfigForm();
+}
+
+function renderNodesStrip() {
+  const banner = document.getElementById('batteryAlertBanner');
+  const kBatSub = document.getElementById('kBatSub');
+  const lowBatNodes = state.nodes.filter(n => n.battery_pct != null && n.battery_pct <= 20);
+  const batVals = state.nodes.filter(n => n.battery_pct != null).map(n => n.battery_pct);
+
+  if (banner) {
+    if (lowBatNodes.length) {
+      const listTxt = lowBatNodes.map(n => `${esc(n.display_name)} (${n.battery_pct}%)`).join(', ');
+      banner.innerHTML = `<span>${t('bat_banner_prefix')}${listTxt}${t('bat_banner_suffix')}</span><span class="pill p-opn">${t('bat_critical')}</span>`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  }
+  if (kBatSub) {
+    if (lowBatNodes.length) {
+      kBatSub.innerHTML = `<span style="color:#f87171;font-weight:700;">${t('kpi_bat_low', { n: lowBatNodes.length })}</span>`;
+    } else if (batVals.length) {
+      kBatSub.textContent = t('kpi_bat_min', { v: Math.min(...batVals) });
+    } else {
+      kBatSub.textContent = t('kpi_nodes_sub');
+    }
+  }
+
+  const box = document.getElementById('nodesStrip');
+  box.innerHTML = state.nodes.map(n => {
+    const ageTxt = n.age_sec != null ? t('ago_s', { s: n.age_sec.toFixed(0) }) : t('never');
+    const bands = (n.bands || []).join(' / ') || '-';
+    const bat = n.battery_pct != null ? Math.max(0, Math.min(100, Number(n.battery_pct))) : null;
+    const isLowBat = bat != null && bat <= 20;
+    const batCol = bat == null ? '#64748b' : (bat <= 20 ? '#ef4444' : (bat <= 50 ? '#f59e0b' : '#10b981'));
+    const extras = [];
+    if (n.azimuth_deg != null) extras.push(`Az: ${Math.round(n.azimuth_deg)}°`);
+    if (n.pitch_deg != null) extras.push(`Pitch: ${Math.round(n.pitch_deg)}°`);
+    if (n.supports_rtt) extras.push('RTT');
+    if (n.has_barometer && n.pressure_hpa) extras.push(`${Number(n.pressure_hpa).toFixed(1)} hPa`);
+    if (n.has_gps && n.lat != null) extras.push(`GPS ±${Math.round(n.gps_accuracy_m || 0)}m`);
+    if (n.ip) extras.push(n.ip);
+    const batHtml = bat != null ? `
+      <div class="bat-row">
+        <span style="color:${batCol};font-weight:700;white-space:nowrap;">${isLowBat ? '⚠ ' : ''}BAT ${bat}%</span>
+        <span class="bat-bar"><i style="width:${bat}%;background:${batCol};"></i></span>
+        ${isLowBat ? `<span class="pill p-opn">${t('bat_low_pill')}</span>` : ''}
+      </div>` : '';
+    return `<div class="node-card ${n.online ? '' : 'off'} ${isLowBat ? 'low-bat' : ''}" style="border-left-color:${esc(n.color)}">
+      <div class="node-top">
+        <span><span class="sw" style="background:${n.online ? '#10b981' : '#ef4444'};margin-right:6px;"></span>${esc(n.display_name)}</span>
+        <span class="muted mono" style="font-size:10px;">${n.online ? 'ONLINE' : 'OFFLINE'} • ${ageTxt}</span>
+      </div>
+      <div class="node-meta">
+        <span>AP: <b>${n.ap_count}</b></span>
+        ${n.ble_count ? `<span>BLE: <b>${n.ble_count}</b></span>` : ''}
+        ${n.client_count ? `<span>Kl: <b>${n.client_count}</b></span>` : ''}
+        <span>(${n.x.toFixed(1)}, ${n.y.toFixed(1)}, ${n.z.toFixed(1)}) m</span>
+        <span>${esc(bands)}</span>
+      </div>
+      ${batHtml}
+      ${extras.length ? `<div class="node-meta mono" style="margin-top:4px;font-size:10px;color:#9eb3d1;">${esc(extras.join(' • '))}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function renderApTable() {
+  if (!state) return;
+  const q = document.getElementById('apSearch').value.trim().toLowerCase();
+  const flt = document.getElementById('apFilter').value;
+  let rows = state.aps.filter(a => {
+    if (flt === '2.4' && a.band !== '2.4 GHz') return false;
+    if (flt === '5' && a.band !== '5 GHz') return false;
+    if (flt === '6' && a.band !== '6 GHz') return false;
+    if (flt === 'multi' && a.observer_count < 2) return false;
+    if (flt === 'rtt' && !a.supports_rtt) return false;
+    if (flt === 'open' && !((a.privacy || '').toUpperCase().includes('OPN') || !a.privacy)) return false;
+    if (q) {
+      const hay = `${a.ssid} ${a.bssid} ${a.vendor} ${a.privacy} ${a.wifi_standard}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  rows.sort((a, b) => {
+    let va = a[sortCol], vb = b[sortCol];
+    if (typeof va === 'string') return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return sortAsc ? (va || 0) - (vb || 0) : (vb || 0) - (va || 0);
+  });
+  document.getElementById('apShownCount').textContent = t('ap_count_fmt', { a: rows.length, b: state.aps.length });
+  document.getElementById('apTbody').innerHTML = rows.map(a => {
+    const pct = Math.max(4, Math.min(100, (a.best_rssi + 100) * 1.65));
+    const rc = rssiColor(a.best_rssi);
+    const bCls = a.band === '5 GHz' ? 'p-5' : a.band === '6 GHz' ? 'p-6' : 'p-24';
+    const stdTxt = [a.wifi_standard, a.channel_width].filter(Boolean).join(' ') || '-';
+    const rttB = a.supports_rtt ? ' <span class="pill p-rtt">RTT</span>' : '';
+    const fixTxt = a.fix
+      ? (a.fix.fix_mode === '1-NODE' ? `~${a.fix.dist_est ?? a.est_dist_m} m (1w)` : `(${a.fix.x}, ${a.fix.y}, ${a.fix.z}) ±${a.fix.err_m}m`)
+      : '-';
+    const zLbl = (I18N[lang].zone_map && I18N[lang].zone_map[a.zone]) || a.zone;
+    return `<tr class="row-click ${selectedKey === a.target_key ? 'row-sel' : ''}" onclick="selectTarget('${esc(a.target_key)}')">
+      <td><strong>${esc(a.ssid)}</strong>${rttB}</td>
+      <td class="mono muted">${esc(a.bssid)}</td>
+      <td>${esc(a.vendor)}</td>
+      <td><span class="pill ${bCls}">${esc(a.band)}</span> <span class="mono">ch ${a.channel || '?'}</span></td>
+      <td class="mono" style="font-size:11px;">${esc(stdTxt)}</td>
+      <td><span class="bar-bg"><span class="bar-fill" style="width:${pct}%;background:${rc}"></span></span><span class="mono" style="color:${rc};font-weight:700">${a.best_rssi} dBm</span></td>
+      <td>${esc(zLbl)} <span class="muted">(~${a.est_dist_m} m)</span></td>
+      <td>${secPill(a.privacy, a.cipher, a.auth)}</td>
+      <td class="mono">${a.speed ? a.speed + ' Mb' : '-'}</td>
+      <td class="mono muted">${a.beacons || 0} / ${a.iv || 0}</td>
+      <td><span class="pill ${a.observer_count >= 2 ? 'p-wpa3' : 'p-24'}">${a.observer_count}</span></td>
+      <td class="mono" style="font-size:11px;">${esc(fixTxt)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderClientsTable() {
+  document.getElementById('cliTbody').innerHTML = state.clients.map(c => `
+    <tr>
+      <td class="mono"><strong>${esc(c.mac)}</strong></td>
+      <td>${esc(c.vendor)}</td>
+      <td class="mono" style="color:${rssiColor(c.rssi)}">${c.rssi} dBm</td>
+      <td class="mono">${c.packets}</td>
+      <td class="mono muted">${esc(c.bssid)}</td>
+      <td>${esc((c.probed || []).join(', ') || '-')}</td>
+      <td class="mono muted">${esc(c.last_seen)}</td>
+    </tr>`).join('') || `<tr><td colspan="7" class="muted">${t('cli_empty')}</td></tr>`;
+}
+
+function renderBleTable() {
+  document.getElementById('bleTbody').innerHTML = state.ble.map(b => `
+    <tr class="row-click ${selectedKey === b.target_key ? 'row-sel' : ''}" onclick="selectTarget('${esc(b.target_key)}')">
+      <td><strong>${esc(b.name)}</strong></td>
+      <td class="mono muted">${esc(b.mac)}</td>
+      <td>${esc(b.vendor)}</td>
+      <td style="font-size:11px;">${esc(b.type)} / ${esc(b.protocol)}</td>
+      <td class="mono" style="color:${rssiColor(b.best_rssi)}">${b.best_rssi} dBm</td>
+      <td class="mono">~${b.est_dist_m} m</td>
+      <td><span class="pill p-5">${b.observer_count}</span></td>
+      <td class="mono muted">${esc(b.last_seen)}</td>
+    </tr>`).join('') || `<tr><td colspan="8" class="muted">${t('ble_empty')}</td></tr>`;
+}
+
+function renderAlerts() {
+  document.getElementById('alertsBox').innerHTML = state.alerts.map(a => `
+    <div class="alert-item ${esc(a.level)}">
+      <span class="mono muted" style="font-size:11px;">${esc(a.time)}</span>
+      <span class="pill ${a.level === 'danger' ? 'p-opn' : (a.level === 'warn' ? 'p-wpa' : 'p-24')}">${esc(a.kind)}</span>
+      <span>${esc(a.message)}</span>
+    </div>`).join('') || `<div class="muted">${t('alerts_empty')}</div>`;
+}
+
+function findSelectedObj() {
+  if (!state || !selectedKey) return null;
+  if (selectedKey.startsWith('WIFI:')) return { kind: 'wifi', data: state.aps.find(x => x.target_key === selectedKey) };
+  if (selectedKey.startsWith('BLE:')) return { kind: 'ble', data: state.ble.find(x => x.target_key === selectedKey) };
+  return null;
+}
+
+function renderInspector() {
+  const body = document.getElementById('inspectorBody');
+  const badge = document.getElementById('insBadge');
+  const found = findSelectedObj();
+  if (!found || !found.data) {
+    badge.textContent = t('ins_click');
+    body.innerHTML = `<div class="muted" style="padding:20px 4px;text-align:center;">${t('ins_empty')}</div>`;
+    return;
+  }
+  const d = found.data;
+  const isWifi = found.kind === 'wifi';
+  badge.textContent = isWifi ? d.bssid : d.mac;
+  const fix = d.fix;
+  const zLbl = (I18N[lang].zone_map && I18N[lang].zone_map[d.zone]) || d.zone;
+  const obsHtml = (d.observers || []).map(o => `
+    <div class="obs-item">
+      <span><span class="sw" style="background:${esc(o.color)};margin-right:6px;"></span><strong>${esc(o.node_name)}</strong></span>
+      <span class="mono"><span style="color:${rssiColor(o.rssi)}">${o.rssi} dBm</span> • ~${o.dist_m} m <span class="muted">(${o.age_sec}s)</span></span>
+    </div>`).join('');
+
+  body.innerHTML = `
+    <div>
+      <div style="font-size:16px;font-weight:700;">${esc(isWifi ? d.ssid : d.name)}</div>
+      <div class="muted mono" style="font-size:11px;">${esc(isWifi ? d.bssid : d.mac)} • ${esc(d.vendor)}</div>
+    </div>
+    <div class="kv-grid">
+      <div class="kv"><div class="k">${t('ins_best_sig')}<button type="button" class="info-i" onclick="openInfo('dbm',event)" title="Info">i</button></div><div class="v" style="color:${rssiColor(d.best_rssi)}">${d.best_rssi} dBm (${esc(zLbl)})</div></div>
+      <div class="kv"><div class="k">${t('ins_est_dist')}<button type="button" class="info-i" onclick="openInfo('pathloss',event)" title="Info">i</button></div><div class="v">~${d.est_dist_m} m</div></div>
+      ${isWifi ? `
+      <div class="kv"><div class="k">${t('ins_band_ch')}</div><div class="v">${esc(d.band)} • ch ${d.channel || '?'} (${d.freq || 0} MHz)</div></div>
+      <div class="kv"><div class="k">${t('ins_sec')}<button type="button" class="info-i" onclick="openInfo('security',event)" title="Info">i</button></div><div class="v">${esc([d.privacy, d.cipher, d.auth].filter(Boolean).join(' ') || 'OPN')}</div></div>
+      <div class="kv"><div class="k">${t('ins_std')}</div><div class="v">${esc([d.wifi_standard, d.channel_width].filter(Boolean).join(' ') || t('ins_std_none'))}</div></div>
+      <div class="kv"><div class="k">RTT / Speed / Beacons<button type="button" class="info-i" onclick="openInfo('rtt',event)" title="Info">i</button></div><div class="v">${d.supports_rtt ? t('ins_rtt_yes') : t('ins_rtt_no')} • ${d.speed || '-'} Mb • ${d.beacons || 0}</div></div>
+      ` : `
+      <div class="kv"><div class="k">${t('ins_dev_type')}</div><div class="v">${esc(d.type)}</div></div>
+      <div class="kv"><div class="k">${t('ins_proto')}<button type="button" class="info-i" onclick="openInfo('ble',event)" title="Info">i</button></div><div class="v">${esc(d.protocol)}</div></div>
+      `}
+      <div class="kv"><div class="k">${t('ins_fix_mode')}<button type="button" class="info-i" onclick="openInfo('triangulation',event)" title="Info">i</button></div><div class="v">${fix ? esc(fix.fix_mode) : '-'} ${fix && fix.fix_mode !== '1-NODE' ? `(${fix.x}, ${fix.y}, ${fix.z}) m ±${fix.err_m}m` : ''}</div></div>
+      <div class="kv"><div class="k">${t('ins_last_seen')}</div><div class="v mono" style="font-size:11px;">${esc(d.last_seen || '-')}</div></div>
+    </div>
+    <div>
+      ${fix && fix.fix_mode === '2-NODE' ? `<div style="margin-bottom:6px;padding:6px 8px;border-radius:7px;font-size:11px;background:rgba(245,158,11,0.12);border-left:3px solid #f59e0b;color:#fde68a;">${t('ins_warn_2node')}</div>` : ''}
+      ${fix && fix.fix_mode === '1-NODE' ? `<div style="margin-bottom:6px;padding:6px 8px;border-radius:7px;font-size:11px;background:rgba(56,189,248,0.1);border-left:3px solid #38bdf8;color:#bae6fd;">${t('ins_warn_1node')}</div>` : ''}
+      <div class="muted" style="font-size:11px;margin-bottom:4px;">${t('ins_observers')} (${d.observer_count})</div>
+      <div class="obs-list">${obsHtml}</div>
+    </div>
+    <div class="spark-box">
+      <div class="muted" style="font-size:10px;margin-bottom:3px;display:flex;align-items:center;"><span>${t('ins_hist')}</span><button type="button" class="info-i" onclick="openInfo('rssi',event)" title="Info">i</button></div>
+      <canvas id="sparkCanvas"></canvas>
+    </div>`;
+  drawSparkline();
+}
+
+function drawSparkline() {
+  const cv = document.getElementById('sparkCanvas');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 320, h = cv.clientHeight || 110;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const ser = historySeries?.series || {};
+  const keys = Object.keys(ser);
+  if (!keys.length) {
+    ctx.fillStyle = '#64748b'; ctx.font = '11px sans-serif';
+    ctx.fillText(t('ins_hist_wait'), 10, h / 2);
+    return;
+  }
+  let minT = Infinity, maxT = -Infinity;
+  keys.forEach(k => ser[k].forEach(p => { if (p.ts < minT) minT = p.ts; if (p.ts > maxT) maxT = p.ts; }));
+  if (maxT <= minT) maxT = minT + 1;
+  const padL = 32, padR = 8, padT = 8, padB = 18;
+  const gw = w - padL - padR, gh = h - padT - padB;
+  const yMin = -100, yMax = -25;
+  ctx.strokeStyle = 'rgba(148,163,184,0.16)'; ctx.lineWidth = 1;
+  [-30,-50,-70,-90].forEach(v => {
+    const y = padT + (1 - (v - yMin) / (yMax - yMin)) * gh;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '9px monospace';
+    ctx.fillText(v, 4, y + 3);
+  });
+  const colorMap = {};
+  (state?.nodes || []).forEach(n => colorMap[n.node_id] = n.color);
+  keys.forEach((nid, i) => {
+    const pts = ser[nid];
+    if (!pts.length) return;
+    ctx.strokeStyle = colorMap[nid] || ['#00d4ff','#10b981','#f59e0b','#a855f7'][i % 4];
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const x = padL + ((p.ts - minT) / (maxT - minT)) * gw;
+      const y = padT + (1 - (Math.max(yMin, Math.min(yMax, p.rssi)) - yMin) / (yMax - yMin)) * gh;
+      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+}
+
+// ---------- Interactive 2D / 3D Canvas ----------
+function hashAngle(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 3600) / 3600 * Math.PI * 2;
+}
+
+function projectPoint(x, y, z, cx, cy, scale) {
+  if (viewMode === '2d') {
+    return { sx: cx + (x + panX) * scale, sy: cy - (y + panY) * scale, depth: z };
+  }
+  const cyaw = Math.cos(camYaw), syaw = Math.sin(camYaw);
+  const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+  const rx = x * cyaw - y * syaw;
+  const ry = x * syaw + y * cyaw;
+  const rz = z;
+  const py = ry * cp - rz * sp;
+  const pz = ry * sp + rz * cp;
+  const fov = 420;
+  const k = fov / Math.max(120, fov + py * 14);
+  return { sx: cx + (rx * scale + panX) * k, sy: cy - (pz * scale - panY) * k, depth: py };
+}
+
+function drawApartmentFloorPlan(ctx, cx, cy, scale, avgX, avgY) {
+  const W = Number(state?.settings?.apt_width_m) || 10.0;
+  const D = Number(state?.settings?.apt_depth_m) || 6.5;
+  const H = 2.4; // ceiling height in 3D view
+  const P = (u, v, z = 0) => projectPoint(u * W - avgX, v * D - avgY, z, cx, cy, scale);
+
+  // Room floor polygons (normalized 0..1 matching user's exact sketch)
+  const rooms = [
+    { name: 'Balkon',   fill: 'rgba(14,165,233,0.22)', stroke: 'rgba(56,189,248,0.55)', u0: 0.035, v0: 1.000, u1: 0.175, v1: 1.200 },
+    { name: 'Pokój 2',  fill: 'rgba(249,115,22,0.14)', stroke: null, u0: 0.000, v0: 0.395, u1: 0.665, v1: 1.000 },
+    { name: 'Pokój 3',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.665, v0: 0.635, u1: 1.000, v1: 1.000 },
+    { name: 'Łazienka', fill: 'rgba(234,179,8,0.11)',  stroke: null, u0: 0.735, v0: 0.460, u1: 1.000, v1: 0.635 },
+    { name: 'WC',       fill: 'rgba(234,179,8,0.10)',  stroke: null, u0: 0.735, v0: 0.345, u1: 1.000, v1: 0.460 },
+    { name: 'Kuchnia',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.735, v0: 0.000, u1: 1.000, v1: 0.345 },
+    { name: 'Pokój 1',  fill: 'rgba(234,179,8,0.13)',  stroke: null, u0: 0.000, v0: 0.000, u1: 0.735, v1: 0.305 },
+    // L-shaped blue corridor
+    { name: 'Korytarz', fill: 'rgba(59,130,246,0.22)', stroke: null, u0: 0.000, v0: 0.305, u1: 0.735, v1: 0.395 },
+    { name: '',         fill: 'rgba(59,130,246,0.22)', stroke: null, u0: 0.665, v0: 0.395, u1: 0.735, v1: 0.635 },
+  ];
+
+  rooms.forEach(r => {
+    const p1 = P(r.u0, r.v0, 0), p2 = P(r.u1, r.v0, 0), p3 = P(r.u1, r.v1, 0), p4 = P(r.u0, r.v1, 0);
+    ctx.beginPath();
+    ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.lineTo(p3.sx, p3.sy); ctx.lineTo(p4.sx, p4.sy);
+    ctx.closePath();
+    ctx.fillStyle = r.fill;
+    ctx.fill();
+    if (r.stroke) { ctx.strokeStyle = r.stroke; ctx.lineWidth = 1.4; ctx.stroke(); }
+    if (r.name) {
+      const mid = P((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, 0);
+      ctx.font = '600 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = r.name === 'Balkon' ? 'rgba(125,211,252,0.85)' : r.name === 'Korytarz' ? 'rgba(147,197,253,0.85)' : 'rgba(226,232,240,0.62)';
+      ctx.fillText((I18N[lang].rooms && I18N[lang].rooms[r.name]) || r.name, mid.sx, mid.sy + 3);
+      ctx.textAlign = 'left';
+    }
+  });
+
+  // Red walls: [u1, v1, u2, v2]
+  const walls = [
+    [0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0], // outer
+    [0, 0.305, 0.735, 0.305],     // Pokój 1 top
+    [0.735, 0.0, 0.735, 0.635],   // Kuchnia/WC/Łazienka left wall
+    [0.735, 0.345, 1.0, 0.345],   // Kuchnia / WC
+    [0.735, 0.460, 1.0, 0.460],   // WC / Łazienka
+    [0.665, 0.635, 1.0, 0.635],   // Łazienka / Pokój 3
+    [0, 0.395, 0.665, 0.395],     // Pokój 2 bottom
+    [0.665, 0.395, 0.665, 1.0],   // Pokój 2 / Pokój 3 & corridor
+  ];
+
+  // In 3D mode draw subtle translucent extruded red wall faces
+  if (viewMode === '3d') {
+    walls.forEach(([u1, v1, u2, v2]) => {
+      const a = P(u1, v1, 0), b = P(u2, v2, 0), c = P(u2, v2, H), d = P(u1, v1, H);
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(239,68,68,0.09)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(239,68,68,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    });
+  }
+
+  // Crisp base red wall lines
+  ctx.strokeStyle = 'rgba(239,68,68,0.88)';
+  ctx.lineWidth = viewMode === '2d' ? 3.2 : 2.2;
+  ctx.lineCap = 'round';
+  walls.forEach(([u1, v1, u2, v2]) => {
+    const a = P(u1, v1, 0), b = P(u2, v2, 0);
+    ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+  });
+
+  // Green windows & doors: [u1, v1, u2, v2, z0, z1]
+  const openings = [
+    [0.045, 1.000, 0.165, 1.000, 0.0, 2.1], // Drzwi balkonowe / duże okno (Balkon)
+    [0.180, 1.000, 0.530, 1.000, 0.9, 2.1], // Okno podwójne (Pokój 2)
+    [0.745, 1.000, 0.850, 1.000, 0.9, 2.1], // Okno pojedyncze (Pokój 3)
+    [0.150, 0.000, 0.670, 0.000, 0.9, 2.1], // Okno podwójne (Pokój 1)
+    [0.830, 0.000, 0.940, 0.000, 0.9, 2.1], // Okno pojedyncze (Kuchnia)
+    [0.000, 0.305, 0.000, 0.395, 0.0, 2.0], // Drzwi główne
+    [0.580, 0.395, 0.625, 0.395, 0.0, 2.0], // Drzwi Pokój 2
+    [0.645, 0.305, 0.695, 0.305, 0.0, 2.0], // Drzwi Pokój 1
+    [0.675, 0.635, 0.725, 0.635, 0.0, 2.0], // Drzwi Pokój 3
+    [0.735, 0.510, 0.735, 0.590, 0.0, 2.0], // Drzwi Łazienka
+    [0.735, 0.365, 0.735, 0.435, 0.0, 2.0], // Drzwi WC
+  ];
+  openings.forEach(([u1, v1, u2, v2, z0, z1]) => {
+    if (viewMode === '3d') {
+      const a = P(u1, v1, z0), b = P(u2, v2, z0), c = P(u2, v2, z1), d = P(u1, v1, z1);
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(34,197,94,0.28)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(74,222,128,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else {
+      const a = P(u1, v1, 0), b = P(u2, v2, 0);
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 5.0;
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+  });
+}
+
+function drawScene() {
+  const cv = document.getElementById('scene');
+  if (!cv || !state) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 700, h = cv.clientHeight || 420;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const aptW = Number(state?.settings?.apt_width_m) || 10.0;
+  const aptD = Number(state?.settings?.apt_depth_m) || 6.5;
+  const cx = w / 2, cy = h / 2 + (viewMode === '3d' ? 28 : 10);
+  const baseScale = (showFloorPlan && layoutMode === 'tri'
+    ? Math.min(w / (aptW + 4.5), h / (aptD + 4.0))
+    : Math.min(w, h) / 26) * camZoom;
+  hitPoints = [];
+
+  // Subtle radial backdrop
+  const grd = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.6);
+  grd.addColorStop(0, '#0f1b33');
+  grd.addColorStop(1, '#060a13');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, w, h);
+
+  // Determine center for nice framing
+  const onlineNodes = state.nodes.filter(n => n.online);
+  const drawNodes = onlineNodes.length ? onlineNodes : state.nodes;
+  let avgX = 0, avgY = 0;
+  if (layoutMode === 'tri' && showFloorPlan) {
+    avgX = aptW / 2;
+    avgY = aptD / 2;
+  } else if (layoutMode === 'tri' && drawNodes.length) {
+    drawNodes.forEach(n => { avgX += n.x; avgY += n.y; });
+    avgX /= drawNodes.length; avgY /= drawNodes.length;
+  }
+
+  // Draw grid or radar rings
+  if (layoutMode === 'rad') {
+    [2, 5, 10, 15, 20].forEach(r => {
+      ctx.beginPath();
+      ctx.strokeStyle = 'rgba(0,212,255,0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2;
+        const p = projectPoint(Math.cos(a) * r, Math.sin(a) * r, 0, cx, cy, baseScale);
+        if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+      const lp = projectPoint(r, 0, 0, cx, cy, baseScale);
+      ctx.fillStyle = '#5f7699'; ctx.font = '10px monospace';
+      ctx.fillText(r + 'm', lp.sx + 3, lp.sy - 2);
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(100,130,180,0.14)'; ctx.lineWidth = 1;
+    const span = 16;
+    for (let g = -span; g <= span; g += 2) {
+      let a = projectPoint(g - avgX, -span - avgY, 0, cx, cy, baseScale);
+      let b = projectPoint(g - avgX, span - avgY, 0, cx, cy, baseScale);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      a = projectPoint(-span - avgX, g - avgY, 0, cx, cy, baseScale);
+      b = projectPoint(span - avgX, g - avgY, 0, cx, cy, baseScale);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+    if (showFloorPlan) {
+      drawApartmentFloorPlan(ctx, cx, cy, baseScale, avgX, avgY);
+    }
+    // Axes
+    const o = projectPoint(-avgX, -avgY, 0, cx, cy, baseScale);
+    const ax = projectPoint(4 - avgX, -avgY, 0, cx, cy, baseScale);
+    const ay = projectPoint(-avgX, 4 - avgY, 0, cx, cy, baseScale);
+    const az = projectPoint(-avgX, -avgY, 3, cx, cy, baseScale);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(239,68,68,0.5)'; ctx.beginPath(); ctx.moveTo(o.sx, o.sy); ctx.lineTo(ax.sx, ax.sy); ctx.stroke();
+    ctx.strokeStyle = 'rgba(16,185,129,0.5)'; ctx.beginPath(); ctx.moveTo(o.sx, o.sy); ctx.lineTo(ay.sx, ay.sy); ctx.stroke();
+    if (viewMode === '3d') {
+      ctx.strokeStyle = 'rgba(59,130,246,0.6)'; ctx.beginPath(); ctx.moveTo(o.sx, o.sy); ctx.lineTo(az.sx, az.sy); ctx.stroke();
+    }
+  }
+
+  // Collect targets
+  const items = [];
+  state.aps.forEach(a => items.push({ key: a.target_key, label: a.ssid, isBle: false, obj: a }));
+  if (showBle) state.ble.forEach(b => items.push({ key: b.target_key, label: b.name, isBle: true, obj: b }));
+
+  // Compute world positions
+  const placed = items.map(it => {
+    const o = it.obj;
+    let wx = 0, wy = 0, wz = 1.2, uncertain = false, radius = o.est_dist_m || 4;
+    if (layoutMode === 'rad' || !o.fix || o.fix.fix_mode === '1-NODE') {
+      const ang = hashAngle(it.key);
+      const r = Math.min(18, Math.max(1.2, o.est_dist_m || 5));
+      if (layoutMode === 'rad') {
+        wx = Math.cos(ang) * r; wy = Math.sin(ang) * r; wz = o.band === '5 GHz' ? 2.0 : 1.0;
+      } else {
+        const fx = o.fix ? o.fix.x : 0, fy = o.fix ? o.fix.y : 0, fz = o.fix ? o.fix.z : 1.0;
+        wx = (fx - avgX) + Math.cos(ang) * r;
+        wy = (fy - avgY) + Math.sin(ang) * r;
+        wz = fz;
+      }
+      uncertain = true;
+    } else {
+      wx = o.fix.x - avgX; wy = o.fix.y - avgY; wz = o.fix.z;
+      radius = o.fix.err_m || 2.0;
+    }
+    return { ...it, wx, wy, wz, uncertain, radius, p: projectPoint(wx, wy, wz, cx, cy, baseScale) };
+  });
+
+  // Keep Focus HUD in sync if target expires
+  updateFocusHud();
+  const isFocusActive = !!focusedKey;
+
+  // Draw links for selected (or focused) item
+  const linkKey = focusedKey || selectedKey;
+  const selItem = placed.find(p => p.key === linkKey);
+  if (selItem && selItem.obj.observers) {
+    // For 1-NODE and 2-NODE fixes in triangulation mode, draw each observer's real distance circle
+    // so students immediately see why 1-2 nodes cannot pinpoint a unique side/corner.
+    if (layoutMode === 'tri' && selItem.obj.fix && (selItem.obj.fix.fix_mode === '2-NODE' || selItem.obj.fix.fix_mode === '1-NODE')) {
+      selItem.obj.observers.forEach(ob => {
+        const node = drawNodes.find(n => n.node_id === ob.node_id);
+        if (!node) return;
+        const distM = Math.min(20, Math.max(0.6, ob.dist_m || 2));
+        ctx.strokeStyle = node.color;
+        ctx.globalAlpha = isFocusActive ? 0.5 : 0.28;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        if (viewMode === '2d') {
+          const np = projectPoint(node.x - avgX, node.y - avgY, node.z, cx, cy, baseScale);
+          ctx.arc(np.sx, np.sy, distM * baseScale, 0, Math.PI * 2);
+        } else {
+          for (let i = 0; i <= 56; i++) {
+            const a = (i / 56) * Math.PI * 2;
+            const rp = projectPoint((node.x - avgX) + Math.cos(a) * distM, (node.y - avgY) + Math.sin(a) * distM, 0, cx, cy, baseScale);
+            if (i === 0) ctx.moveTo(rp.sx, rp.sy); else ctx.lineTo(rp.sx, rp.sy);
+          }
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      });
+    }
+    // Uncertainty ring (2D full circle, 3D floor ellipse/circle)
+    if (viewMode === '2d') {
+      const rr = Math.min(18, selItem.radius) * baseScale;
+      ctx.strokeStyle = isFocusActive ? 'rgba(34,211,238,0.6)' : 'rgba(0,212,255,0.35)';
+      ctx.lineWidth = isFocusActive ? 1.8 : 1.2;
+      ctx.beginPath(); ctx.arc(selItem.p.sx, selItem.p.sy, Math.max(10, rr), 0, Math.PI * 2); ctx.stroke();
+    } else if (isFocusActive) {
+      const rr = Math.min(18, selItem.radius);
+      ctx.strokeStyle = 'rgba(34,211,238,0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const rp = projectPoint(selItem.wx + Math.cos(a) * rr, selItem.wy + Math.sin(a) * rr, 0, cx, cy, baseScale);
+        if (i === 0) ctx.moveTo(rp.sx, rp.sy); else ctx.lineTo(rp.sx, rp.sy);
+      }
+      ctx.stroke();
+    }
+    selItem.obj.observers.forEach(ob => {
+      const node = drawNodes.find(n => n.node_id === ob.node_id);
+      if (!node) return;
+      const np = projectPoint((layoutMode === 'rad' ? 0 : node.x - avgX), (layoutMode === 'rad' ? 0 : node.y - avgY), (layoutMode === 'rad' ? 0 : node.z), cx, cy, baseScale);
+      ctx.strokeStyle = node.color;
+      ctx.globalAlpha = isFocusActive ? 0.92 : 0.7;
+      ctx.lineWidth = isFocusActive ? 2.2 : 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(np.sx, np.sy); ctx.lineTo(selItem.p.sx, selItem.p.sy); ctx.stroke();
+      ctx.setLineDash([]);
+      if (isFocusActive) {
+        const mx = (np.sx + selItem.p.sx) / 2;
+        const my = (np.sy + selItem.p.sy) / 2;
+        const txt = `~${ob.dist_m}m (${ob.rssi})`;
+        ctx.font = 'bold 10px monospace';
+        const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = 'rgba(7,11,20,0.88)';
+        ctx.fillRect(mx - tw / 2 - 4, my - 8, tw + 8, 15);
+        ctx.fillStyle = node.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(txt, mx, my + 3);
+        ctx.textAlign = 'left';
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  // Depth sort for 3D
+  placed.sort((a, b) => b.p.depth - a.p.depth);
+
+  // Draw targets
+  placed.forEach(it => {
+    const isFocused = isFocusActive && it.key === focusedKey;
+    const isDimmed = isFocusActive && !isFocused;
+    if (isDimmed && focusDimMode === 'hide') return;
+
+    const isSel = it.key === selectedKey || isFocused;
+    const isHov = it.key === hoveredKey;
+    const col = isDimmed ? '#64748b' : pointColor({ isBle: it.isBle, band: it.obj.band, privacy: it.obj.privacy });
+
+    // Drop stem in 3D (skip for dimmed dots)
+    if (viewMode === '3d' && !isDimmed) {
+      const fp = projectPoint(it.wx, it.wy, 0, cx, cy, baseScale);
+      ctx.strokeStyle = col; ctx.globalAlpha = isSel ? 0.8 : 0.22; ctx.lineWidth = isSel ? 1.6 : 1;
+      ctx.beginPath(); ctx.moveTo(fp.sx, fp.sy); ctx.lineTo(it.p.sx, it.p.sy); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    const r = isDimmed
+      ? 3
+      : (it.isBle ? (isSel ? 7.5 : 4.5) : (isSel ? (isFocused ? 10 : 9) : (it.obj.observer_count >= 2 ? 7 : 5.5)));
+
+    // Subtle hover/focus outer glow ring
+    if ((isHov || isFocused) && !isDimmed) {
+      ctx.beginPath();
+      ctx.strokeStyle = isFocused ? 'rgba(34,211,238,0.8)' : 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 2;
+      ctx.arc(it.p.sx, it.p.sy, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.fillStyle = col;
+    ctx.globalAlpha = isDimmed ? 0.14 : (it.uncertain && !isSel ? 0.72 : 1.0);
+    ctx.arc(it.p.sx, it.p.sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isDimmed && (isSel || it.obj.observer_count >= 2)) {
+      ctx.lineWidth = isSel ? 2.5 : 1.5;
+      ctx.strokeStyle = isSel ? '#ffffff' : '#34d399';
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    const isHome = (!it.isBle && (it.label === 'M1' || it.label === 'M5' || it.label === 'M3' || it.label.startsWith('M3_')));
+    if (!isDimmed && (isFocused || (showLabels && (isSel || isHov || isHome || !it.isBle && (it.obj.best_rssi >= -76 || it.obj.observer_count >= 2 || placed.length <= 22))))) {
+      ctx.font = isSel || isFocused ? 'bold 11.5px sans-serif' : '10px sans-serif';
+      ctx.fillStyle = isSel || isFocused ? '#ffffff' : '#cbd5e1';
+      ctx.fillText(it.label.slice(0, 22), it.p.sx + r + 5, it.p.sy + 3);
+    }
+    hitPoints.push({ key: it.key, x: it.p.sx, y: it.p.sy, r: Math.max(8, r + 6), dimmed: isDimmed });
+  });
+
+  // Draw scanning nodes as bright triangles
+  drawNodes.forEach(n => {
+    const nx = layoutMode === 'rad' ? 0 : (n.x - avgX);
+    const ny = layoutMode === 'rad' ? 0 : (n.y - avgY);
+    const nz = layoutMode === 'rad' ? 0 : n.z;
+    const p = projectPoint(nx, ny, nz, cx, cy, baseScale);
+    if (viewMode === '3d') {
+      const fp = projectPoint(nx, ny, 0, cx, cy, baseScale);
+      ctx.strokeStyle = n.color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(fp.sx, fp.sy); ctx.lineTo(p.sx, p.sy); ctx.stroke();
+    }
+    ctx.fillStyle = n.color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(p.sx, p.sy - 9);
+    ctx.lineTo(p.sx - 8, p.sy + 7);
+    ctx.lineTo(p.sx + 8, p.sy + 7);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(n.display_name, p.sx + 11, p.sy + 4);
+    if (layoutMode === 'rad') return;
+  });
+}
+
+function findHitPoint(mx, my) {
+  let best = null, bestD = 999;
+  for (let i = hitPoints.length - 1; i >= 0; i--) {
+    const hp = hitPoints[i];
+    if (hp.dimmed && focusDimMode === 'hide') continue;
+    const d = Math.hypot(mx - hp.x, my - hp.y);
+    if (d <= hp.r && d < bestD) { best = hp; bestD = d; }
+  }
+  return best;
+}
+
+// Mouse / touch interactions
+(function initCanvasEvents() {
+  const cv = document.getElementById('scene');
+  cv.addEventListener('mousedown', e => {
+    if (e.button !== 0) return; // left button pans/rotates; right button handles isolate
+    dragging = true; moved = false; lastMX = e.clientX; lastMY = e.clientY;
+    cv.style.cursor = hoveredKey ? 'default' : 'grabbing';
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    cv.style.cursor = hoveredKey ? 'default' : 'grab';
+  });
+  cv.addEventListener('mousemove', e => {
+    if (dragging) return;
+    const rect = cv.getBoundingClientRect();
+    const hp = findHitPoint(e.clientX - rect.left, e.clientY - rect.top);
+    const nextHover = hp ? hp.key : null;
+    cv.style.cursor = nextHover ? 'default' : 'grab';
+    if (nextHover !== hoveredKey) {
+      hoveredKey = nextHover;
+      drawScene();
+    }
+  });
+  cv.addEventListener('mouseleave', () => {
+    if (hoveredKey !== null) { hoveredKey = null; drawScene(); }
+    if (!dragging) cv.style.cursor = 'grab';
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    lastMX = e.clientX; lastMY = e.clientY;
+    if (viewMode === '3d') {
+      camYaw += dx * 0.008;
+      camPitch = Math.max(-1.2, Math.min(1.4, camPitch + dy * 0.008));
+    } else {
+      const scale = Math.min(cv.clientWidth, cv.clientHeight) / 26 * camZoom;
+      panX += dx / scale; panY -= dy / scale;
+    }
+    drawScene();
+  });
+  cv.addEventListener('click', e => {
+    if (moved) return;
+    const rect = cv.getBoundingClientRect();
+    const best = findHitPoint(e.clientX - rect.left, e.clientY - rect.top);
+    if (best) selectTarget(best.key);
+  });
+  cv.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const rect = cv.getBoundingClientRect();
+    const best = findHitPoint(e.clientX - rect.left, e.clientY - rect.top);
+    if (best) {
+      if (focusedKey === best.key) {
+        focusedKey = null;
+      } else {
+        selectTarget(best.key);
+        focusedKey = best.key;
+      }
+    } else if (focusedKey) {
+      focusedKey = null;
+    } else if (selectedKey) {
+      focusedKey = selectedKey;
+    }
+    updateFocusHud();
+    drawScene();
+  });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    camZoom = Math.max(0.35, Math.min(4.0, camZoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+    drawScene();
+  }, { passive: false });
+  window.addEventListener('resize', () => { drawScene(); drawSparkline(); if (activeTab === 'channels') renderChannelCharts(); });
+})();
+
+// ---------- Channel Charts ----------
+function drawBarChart(canvasId, data, bestCh, colorFn) {
+  const cv = document.getElementById(canvasId);
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 380, h = cv.clientHeight || 220;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  if (!data.length) {
+    ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif';
+    ctx.fillText(t('ch_empty'), 16, h / 2);
+    return;
+  }
+  const padL = 28, padR = 10, padT = 16, padB = 26;
+  const gw = w - padL - padR, gh = h - padT - padB;
+  const maxVal = Math.max(1.0, ...data.map(d => d.score));
+  const bw = gw / data.length;
+  data.forEach((d, i) => {
+    const bh = (d.score / maxVal) * gh;
+    const x = padL + i * bw + bw * 0.14;
+    const y = padT + gh - bh;
+    ctx.fillStyle = colorFn(d, bestCh);
+    ctx.fillRect(x, y, Math.max(6, bw * 0.72), bh);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(d.channel, x + bw * 0.36, h - 8);
+    if (d.count > 0) {
+      ctx.fillStyle = '#94a3b8'; ctx.font = '9px monospace';
+      ctx.fillText(d.count, x + bw * 0.36, Math.max(11, y - 4));
+    }
+  });
+  ctx.textAlign = 'left';
+}
+
+function renderChannelCharts() {
+  if (!state) return;
+  document.getElementById('bestChBanner').textContent = t('ch_word') + ' ' + state.best_ch24;
+  drawBarChart('ch24Canvas', state.channels_24, state.best_ch24, (d, best) =>
+    d.channel === best ? '#10b981' : (d.score > 2.2 ? '#ef4444' : (d.score > 1.0 ? '#f59e0b' : '#3b82f6')));
+  drawBarChart('ch5Canvas', state.channels_5, null, () => '#a855f7');
+}
+
+// ---------- Config ----------
+function renderNodeConfigForm() {
+  const s = state.settings;
+  document.getElementById('cfgTx24').value = s.tx_ref_24;
+  document.getElementById('cfgTx5').value = s.tx_ref_5;
+  document.getElementById('cfgTxBle').value = s.tx_ref_ble;
+  document.getElementById('cfgN').value = s.path_loss_n;
+  document.getElementById('cfgFallback').value = s.opi_fallback_scan >= 0.5 ? '1' : '0';
+  document.getElementById('cfgAptW').value = s.apt_width_m || 10.0;
+  document.getElementById('cfgAptD').value = s.apt_depth_m || 6.5;
+  document.getElementById('nodeCfgTbody').innerHTML = state.nodes.map((n, i) => `
+    <tr data-nid="${esc(n.node_id)}">
+      <td class="mono">${esc(n.node_id)}</td>
+      <td><input class="nc-name" value="${esc(n.display_name)}" oninput="cfgDirty=true" style="width:160px;"></td>
+      <td><input class="nc-x" type="number" step="0.1" value="${n.x}" oninput="cfgDirty=true" style="width:72px;"></td>
+      <td><input class="nc-y" type="number" step="0.1" value="${n.y}" oninput="cfgDirty=true" style="width:72px;"></td>
+      <td><input class="nc-z" type="number" step="0.1" value="${n.z}" oninput="cfgDirty=true" style="width:72px;"></td>
+      <td><input class="nc-col" type="color" value="${esc(n.color || '#22d3ee')}" oninput="cfgDirty=true" style="padding:2px;height:28px;width:44px;"></td>
+      <td><span class="pill ${n.online ? 'p-wpa3' : 'p-opn'}">${n.online ? 'ONLINE' : 'OFFLINE'}</span></td>
+    </tr>`).join('');
+}
+
+async function saveConfig() {
+  const nodes = [];
+  document.querySelectorAll('#nodeCfgTbody tr').forEach(tr => {
+    nodes.push({
+      node_id: tr.dataset.nid,
+      display_name: tr.querySelector('.nc-name').value.trim(),
+      x: parseFloat(tr.querySelector('.nc-x').value) || 0,
+      y: parseFloat(tr.querySelector('.nc-y').value) || 0,
+      z: parseFloat(tr.querySelector('.nc-z').value) || 0,
+      color: tr.querySelector('.nc-col').value || '#22d3ee',
+    });
+  });
+  const settings = {
+    tx_ref_24: parseFloat(document.getElementById('cfgTx24').value),
+    tx_ref_5: parseFloat(document.getElementById('cfgTx5').value),
+    tx_ref_ble: parseFloat(document.getElementById('cfgTxBle').value),
+    path_loss_n: parseFloat(document.getElementById('cfgN').value),
+    opi_fallback_scan: parseFloat(document.getElementById('cfgFallback').value),
+    apt_width_m: parseFloat(document.getElementById('cfgAptW').value) || 10.0,
+    apt_depth_m: parseFloat(document.getElementById('cfgAptD').value) || 6.5,
+  };
+  const res = await fetch('/api/nodes/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nodes, settings }),
+  });
+  if (res.status === 401) {
+    const data = await res.json().catch(() => ({}));
+    showAuthOverlay(data.configured !== false);
+    return;
+  }
+  if (res.ok) {
+    cfgDirty = false;
+    const msg = document.getElementById('saveMsg');
+    msg.textContent = t('saved_msg');
+    setTimeout(() => msg.textContent = '', 2500);
+    fetchState();
+  }
+}
+
+async function clearAlerts() {
+  const res = await fetch('/api/alerts/clear', { method: 'POST' });
+  if (res.status === 401) {
+    const data = await res.json().catch(() => ({}));
+    showAuthOverlay(data.configured !== false);
+    return;
+  }
+  fetchState();
+}
+
+// ---------- Interactive Guided Auto-Presentation / Spotlight Tour ----------
+const TOUR_AUTO_MS = 9000;
+let tourActive = false;
+let tourIdx = 0;
+let tourAutoPlay = true;
+let tourTimer = null;
+let tourRaf = null;
+let tourStepStart = 0;
+
+const TOUR_STEPS = [
+  {
+    sel: '#topbar', tab: null,
+    pl: {
+      title: '1. Pasek górny, status i Ustawienia (⚙)',
+      html: `<p>To centrum sterowania całym systemem diagnostycznym. Wszystko działa w <b>100% pasywnie</b> na porcie <code>5055</code> — oryginalny panel <code>OPI :5000</code> pozostaje nietknięty.</p>
+      <ul>
+        <li><span class="t-green">● Zielona kropka</span> — połączenie na żywo z Orange Pi; <span class="t-amber">● Żółta</span> — odświeżanie wstrzymane; <span class="t-red">● Czerwona</span> — brak odpowiedzi serwera.</li>
+        <li><b>Wstrzymaj / Odśwież teraz</b> — zatrzymuje automatyczne odświeżanie co 3 s, żeby spokojnie przeanalizować tabelę.</li>
+        <li><b>⚙ Ustawienia</b> (prawy górny róg) — otwiera menu, w którym schowano przycisk <b>▶ Prezentacja</b>, przełącznik języka <b>PL / EN</b>, zmianę <b>Loginu / PIN</b> oraz <b>Wyloguj</b>.</li>
+      </ul>`
+    },
+    en: {
+      title: '1. Top Bar, Live Status & Settings (⚙)',
+      html: `<p>This is the main control bar for the diagnostic dashboard. Everything operates <b>100% passively</b> on port <code>5055</code> — the original <code>OPI :5000</code> panel stays untouched.</p>
+      <ul>
+        <li><span class="t-green">● Green dot</span> — live link to Orange Pi; <span class="t-amber">● Amber</span> — refresh paused; <span class="t-red">● Red</span> — server unreachable.</li>
+        <li><b>Pause / Refresh now</b> — freezes the 3 s polling cycle so you can inspect data calmly.</li>
+        <li><b>⚙ Settings</b> (top-right corner) — opens the menu containing <b>▶ Tour</b>, the <b>PL / EN</b> language switcher, <b>Login / PIN</b> management, and <b>Log out</b>.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#kpisBox', tab: null,
+    pl: {
+      title: '2. Kafelki podsumowania (KPI)',
+      html: `<p>Osiem głównych wskaźników daje błyskawiczny obraz sytuacji radiowej w mieszkaniu:</p>
+      <ul>
+        <li><b>Sieci AP</b> — wszystkie wykryte routery aktywne w ostatnich <code>90 s</code>.</li>
+        <li><b>2.4 GHz</b> — pasmo dalekiego zasięgu (Orange Pi + telefony); <b>5 GHz</b> — szybsze pasmo krótkiego zasięgu (widzą je smartfony).</li>
+        <li><b>Widziane przez 2+ węzły</b> — tylko takie sieci mogą być lokalizowane triangulacją (<code>3+</code> daje pełną pozycję 2D/3D).</li>
+        <li><b>Klienci (AR9271)</b> — urządzenia klienckie z <code>scan-01.csv</code>; <b>BLE / BT</b> — urządzenia Bluetooth wokół.</li>
+        <li><b>Węzły online</b> — liczba aktywnych sensorów + <span class="t-red">najniższy poziom baterii</span> (alarmuje przy <code>≤20%</code>!).</li>
+        <li><b>Najlepszy kanał 2.4</b> — najczystszy z nie-nachodzących kanałów <code>1 / 6 / 11</code>.</li>
+      </ul>`
+    },
+    en: {
+      title: '2. KPI Summary Cards',
+      html: `<p>Eight headline metrics summarize your current RF environment at a glance:</p>
+      <ul>
+        <li><b>AP Networks</b> — all access points seen within the last <code>90 s</code>.</li>
+        <li><b>2.4 GHz</b> — long-range band (Orange Pi + phones); <b>5 GHz</b> — faster shorter-range band (seen by phones).</li>
+        <li><b>Seen by 2+ nodes</b> — networks eligible for triangulation (<code>3+</code> gives full 2D/3D position).</li>
+        <li><b>Clients (AR9271)</b> — client stations from <code>scan-01.csv</code>; <b>BLE / BT</b> — nearby Bluetooth devices.</li>
+        <li><b>Nodes online</b> — active sensor count + <span class="t-red">lowest phone battery</span> (alerts at <code>≤20%</code>!).</li>
+        <li><b>Best 2.4 channel</b> — cleanest non-overlapping channel from <code>1 / 6 / 11</code>.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#nodesStrip', tab: null,
+    pl: {
+      title: '3. Pasek węzłów i monitor baterii',
+      html: `<p>Każda karta odpowiada jednemu fizycznemu sensorowi (<code>Orange Pi</code> oraz 3 smartfony z aplikacją DroidTriangulator):</p>
+      <ul>
+        <li><b>ONLINE / OFFLINE + czas</b> — kiedy przyszła ostatnia paczka danych.</li>
+        <li><b>AP / BLE / Kl</b> — ile sieci Wi-Fi, urządzeń BLE i klientów widzi dany węzeł.</li>
+        <li><b>(x, y, z) m</b> — rzeczywista pozycja węzła w mieszkaniu w metrach (<code>Z</code> to wysokość od podłogi).</li>
+        <li><b>Pasek baterii:</b> <span class="t-green">&gt;50% zielony</span>, <span class="t-amber">21–50% żółty</span>, <span class="t-red">≤20% czerwony</span> (cała karta pulsuje + na górze pojawia się czerwony baner alarmowy!).</li>
+        <li><b>Az / Pitch / RTT / hPa / GPS</b> — dodatkowe sensory telefonu: kompas, pochylenie, wsparcie <code>802.11mc RTT</code>, barometr i lokalizacja.</li>
+      </ul>`
+    },
+    en: {
+      title: '3. Sensor Nodes & Battery Monitor',
+      html: `<p>Each card represents one physical scanning node (<code>Orange Pi</code> and the 3 phones running DroidTriangulator):</p>
+      <ul>
+        <li><b>ONLINE / OFFLINE + age</b> — how long ago the last telemetry packet arrived.</li>
+        <li><b>AP / BLE / Kl</b> — how many Wi-Fi networks, BLE beacons, and clients this node currently sees.</li>
+        <li><b>(x, y, z) m</b> — physical node coordinates in meters (<code>Z</code> is height above the floor).</li>
+        <li><b>Battery bar:</b> <span class="t-green">&gt;50% green</span>, <span class="t-amber">21–50% amber</span>, <span class="t-red">≤20% red</span> (triggers a pulsing card border + top red warning banner!).</li>
+        <li><b>Az / Pitch / RTT / hPa / GPS</b> — phone sensors: compass heading, pitch, <code>802.11mc RTT</code> support, barometer, and GPS fix.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#vizToolbar', tab: null,
+    pl: {
+      title: '4. Sterowanie mapą i przełącznik Orbita ⇆ Plan',
+      html: `<p>Ten pasek pozwala dowolnie zmieniać sposób prezentacji przestrzeni:</p>
+      <ul>
+        <li><b>2D Plan / 3D Orbita</b> — widok z góry jak na mapie albo pełny model przestrzenny 3D.</li>
+        <li><b>Triangulacja / Pierścienie</b> — rzeczywiste wyliczone pozycje <code>(x,y,z)</code> vs pierścienie odległości wokół najsilniejszego punktu.</li>
+        <li><b>Kolor: Bezpieczeństwo / Pasmo</b> — przełącza barwienie kropek między szyfrowaniem (<code>WPA3/WPA2/OPN</code>) a pasmem (<code>2.4 / 5 / 6 GHz</code>).</li>
+        <li><b>Suwak Orbita ⇆ Plan mieszkania</b> — włącza lub ukrywa obrys ścian, pokoi, okien i drzwi balkonowych (ustawienie zapisuje się w przeglądarce).</li>
+        <li><b>BLE: WŁ/WYŁ</b> — pokazuje urządzenia Bluetooth; <b>Etykiety</b> — nazwy sieci (<code>M1</code>, <code>M3</code>, <code>M5</code> zawsze widoczne!); <b>Reset</b> — przywraca domyślną kamerę.</li>
+      </ul>`
+    },
+    en: {
+      title: '4. Map Controls & Orbit ⇆ Floor Plan Switch',
+      html: `<p>Use this toolbar to control how the 2D/3D RF space is rendered:</p>
+      <ul>
+        <li><b>2D Plan / 3D Orbit</b> — top-down blueprint view or interactive 3D orbit view.</li>
+        <li><b>Triangulation / Rings</b> — triangulated <code>(x,y,z)</code> coordinates vs radial signal rings around the anchor.</li>
+        <li><b>Color: Security / Band</b> — switch dot colors between encryption (<code>WPA3/WPA2/OPN</code>) and band (<code>2.4 / 5 / 6 GHz</code>).</li>
+        <li><b>Orbit ⇆ Floor plan switch</b> — toggles the red walls, rooms, windows, and balcony door overlay (persisted in your browser).</li>
+        <li><b>BLE: ON/OFF</b> — toggle Bluetooth dots; <b>Labels</b> — SSID captions (<code>M1</code>, <code>M3</code>, <code>M5</code> always pinned!); <b>Reset</b> — resets camera.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#sceneBox', tab: null,
+    pl: {
+      title: '5. Interaktywna przestrzeń 2D / 3D',
+      html: `<p>To serce aplikacji — tu widzisz, gdzie w przestrzeni znajdują się routery i Twoje węzły pomiarowe:</p>
+      <ul>
+        <li><b>▲ Trójkąty</b> — Twoje urządzenia skanujące (kolor odpowiada karcie węzła).</li>
+        <li><b>● Kropki</b> — wykryte sieci Wi-Fi (z zieloną obwódką, gdy widzą je <b>2+ węzły</b>). W 3D pionowe linie łączą kropkę z podłogą.</li>
+        <li><b>Czerwone ściany / zielone okna i drzwi</b> — odwzorowanie Twojego mieszkania (w tym duże drzwi balkonowe przy <code>Pokój 2</code>).</li>
+        <li><b>Obsługa myszą:</b> przeciągnij, aby obracać (3D) lub przesuwać (2D); <b>kółko</b> przybliża; <b>kliknięcie w kropkę</b> otwiera szczegóły i rysuje przerywane linie do wszystkich obserwujących węzłów.</li>
+      </ul>`
+    },
+    en: {
+      title: '5. Interactive 2D / 3D RF Canvas',
+      html: `<p>This is the core map showing where access points sit relative to your scanning nodes:</p>
+      <ul>
+        <li><b>▲ Triangles</b> — your physical scanning nodes (matching each node card color).</li>
+        <li><b>● Dots</b> — detected Wi-Fi networks (outlined in green when seen by <b>2+ nodes</b>). Vertical drop stems in 3D tie points to the floor.</li>
+        <li><b>Red walls / green windows &amp; doors</b> — your apartment layout (including the large balcony door next to <code>Room 2</code>).</li>
+        <li><b>Controls:</b> drag to orbit (3D) or pan (2D); <b>scroll wheel</b> to zoom; <b>click any dot</b> to open its details and draw dashed link lines to observing nodes.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#legendBar', tab: null,
+    pl: {
+      title: '6. Legenda kolorów i oznaczeń',
+      html: `<p>Szybka ściąga znaczenia barw na mapie (zmienia się automatycznie po przestawieniu listy <b>Kolor</b>):</p>
+      <ul>
+        <li><span class="t-green">WPA3 / SAE</span> — najnowocześniejsze, najbezpieczniejsze szyfrowanie.</li>
+        <li><b>WPA2</b> (cyjan) — dobry, standardowy poziom zabezpieczeń.</li>
+        <li><span class="t-amber">WPA / WEP</span> — starsze, słabsze zabezpieczenia.</li>
+        <li><span class="t-red">OPN (otwarta)</span> — brak hasła!</li>
+        <li><span class="t-pink">BLE</span> — urządzenie Bluetooth Low Energy.</li>
+      </ul>
+      <p>Odległości liczone są z modelu <b>Path-Loss</b> (tłumienie sygnału w metrach). Żelbet, szafki i obecność ludzi mogą chwilowo osłabiać sygnał.</p>`
+    },
+    en: {
+      title: '6. Color Legend & Notation',
+      html: `<p>Quick key to the map colors (updates automatically when you change the <b>Color</b> selector):</p>
+      <ul>
+        <li><span class="t-green">WPA3 / SAE</span> — newest, strongest wireless security.</li>
+        <li><b>WPA2</b> (cyan) — solid, standard home encryption.</li>
+        <li><span class="t-amber">WPA / WEP</span> — older, weaker legacy protocols.</li>
+        <li><span class="t-red">OPN (open)</span> — unencrypted network with no password!</li>
+        <li><span class="t-pink">BLE</span> — Bluetooth Low Energy beacon/device.</li>
+      </ul>
+      <p>Distances are estimated via the <b>Path-Loss</b> radio model. Concrete walls, appliances, and people naturally attenuate signal strength.</p>`
+    }
+  },
+  {
+    sel: '#inspectorPanel', tab: null,
+    pl: {
+      title: '7. Inspektor celu i wykres historii RSSI',
+      html: `<p>Po kliknięciu dowolnej sieci na mapie lub w tabeli tutaj pojawiają się jej pełne parametry:</p>
+      <ul>
+        <li><b>Siła sygnału (dBm):</b> pamiętaj, że wartości są ujemne! <code>-30 dBm</code> = tuż obok routera, <code>-60 dBm</code> = dobrze, <code>-80 dBm</code> i niżej = słaby zasięg.</li>
+        <li><b>Tryb pozycji (<code>fix_mode</code>):</b> <code>1-NODE</code> (tylko 1 węzeł — przybliżony promień), <code>2-NODE</code> (linia między 2 węzłami), <code>2D / 3D</code> (pełna triangulacja) oraz błąd <code>±m</code>.</li>
+        <li><b>Węzły obserwujące</b> — każdy telefon i Orange Pi wraz z jego przefiltrowanym RSSI i odległością.</li>
+        <li><b>Wykres RSSI</b> — zmiany mocy sygnału w ostatniej godzinie (próbki co 15 s).</li>
+      </ul>`
+    },
+    en: {
+      title: '7. Target Inspector & RSSI History',
+      html: `<p>Click any network on the map or in the tables to inspect its complete telemetry here:</p>
+      <ul>
+        <li><b>Signal strength (dBm):</b> negative scale! <code>-30 dBm</code> = right beside the router, <code>-60 dBm</code> = good, <code>-80 dBm</code> or lower = weak signal.</li>
+        <li><b>Fix mode (<code>fix_mode</code>):</b> <code>1-NODE</code> (single observer ring), <code>2-NODE</code> (between two nodes), <code>2D / 3D</code> (full trilateration) plus estimated error <code>±m</code>.</li>
+        <li><b>Observing nodes</b> — per-node smoothed RSSI and estimated distance in meters.</li>
+        <li><b>RSSI sparkline</b> — signal trend over the last hour (sampled every 15 s).</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tabsBar', tab: 'aps',
+    pl: {
+      title: '8. Zakładki szczegółowych modułów',
+      html: `<p>Przełączają dolny widok między 6 specjalistycznymi panelami danych:</p>
+      <ul>
+        <li><b>Sieci AP</b> — pełna lista routerów Wi-Fi z filtrowaniem i sortowaniem.</li>
+        <li><b>Klienci (AR9271)</b> — urządzenia klienckie wykryte pasywnie przez kartę monitor.</li>
+        <li><b>BLE / BT</b> — radar urządzeń Bluetooth w otoczeniu.</li>
+        <li><b>Kanały</b> — analiza zatłoczenia pasm 2.4 i 5 GHz.</li>
+        <li><b>Alerty</b> — licznik i historia zdarzeń (nowe sieci, otwarte sieci, <span class="t-red">niska bateria ≤20%</span>).</li>
+        <li><b>Węzły i kalibracja</b> — edycja współrzędnych <code>(X, Y, Z)</code> i parametrów tłumienia ścian.</li>
+      </ul>`
+    },
+    en: {
+      title: '8. Module Navigation Tabs',
+      html: `<p>Switch the lower panel between six specialized analysis views:</p>
+      <ul>
+        <li><b>AP Networks</b> — full filterable and sortable list of Wi-Fi access points.</li>
+        <li><b>Clients (AR9271)</b> — client stations passively observed by the monitor adapter.</li>
+        <li><b>BLE / BT</b> — surrounding Bluetooth Low Energy devices.</li>
+        <li><b>Channels</b> — 2.4 &amp; 5 GHz congestion analysis.</li>
+        <li><b>Alerts</b> — badge count and event log (new/open APs, twin SSIDs, <span class="t-red">low battery ≤20%</span>).</li>
+        <li><b>Nodes &amp; Calibration</b> — edit node <code>(X, Y, Z)</code> coordinates and path-loss tuning.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-aps', tab: 'aps',
+    pl: {
+      title: '9. Tabela Sieci AP (wyszukiwanie i kolumny)',
+      html: `<p>Kliknij dowolny nagłówek kolumny, aby sortować, lub użyj wyszukiwarki i filtra pasm (np. tylko <code>5 GHz</code>, <code>2+ węzły</code>, <code>RTT</code> albo <code>OPN</code>):</p>
+      <ul>
+        <li><b>SSID / BSSID</b> — nazwa sieci i fizyczny adres MAC nadajnika (jedna skrzynka może nadawać kilka BSSID-ów!).</li>
+        <li><b>Producent (OUI)</b> — rozpoznany po pierwszych 3 bajtach MAC (np. <code>MikroTik</code>, <code>Xiaomi (RC04)</code>, <code>Sagemcom</code>).</li>
+        <li><b>Standard / Speed</b> — np. <code>802.11ax (Wi-Fi 6) 80 MHz</code> i maksymalna prędkość z ramek beacon.</li>
+        <li><b>Beac./IV</b> — liczba ramek rozgłoszeniowych i wektorów z <code>airodump-ng</code>.</li>
+        <li><b>Węzły</b> — zielona pigułka = <code>2+</code> węzły obserwujące (możliwa triangulacja!).</li>
+      </ul>`
+    },
+    en: {
+      title: '9. AP Networks Table',
+      html: `<p>Click any column header to sort, or filter by text, band (<code>5 GHz</code>), multi-node visibility, <code>RTT</code>, or <code>OPN</code>:</p>
+      <ul>
+        <li><b>SSID / BSSID</b> — network name and radio MAC address (one router often broadcasts multiple BSSIDs!).</li>
+        <li><b>Vendor (OUI)</b> — identified from the first 3 MAC bytes (e.g. <code>MikroTik</code>, <code>Xiaomi (RC04)</code>, <code>Sagemcom</code>).</li>
+        <li><b>Standard / Speed</b> — e.g. <code>802.11ax (Wi-Fi 6) 80 MHz</code> and advertised max data rate.</li>
+        <li><b>Beac./IV</b> — beacon frames and initialization vectors counted by <code>airodump-ng</code>.</li>
+        <li><b>Nodes</b> — green pill indicates <code>2+</code> observing nodes (triangulation ready!).</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-clients', tab: 'clients',
+    pl: {
+      title: '10. Klienci (z karty AR9271)',
+      html: `<p>Pasywnie wykryte telefony, laptopy i urządzenia IoT odbierane przez kartę monitor na Orange Pi (plik <code>scan-01.csv</code>):</p>
+      <ul>
+        <li><b>Powiązany BSSID</b> — do którego routera klient jest aktualnie podłączony (<code>not associated</code> = szuka sieci).</li>
+        <li><b>Rozgłaszane (Probed)</b> — nazwy sieci Wi-Fi, o które urządzenie pyta w eterze.</li>
+        <li><b>Pakiety</b> — aktywność radiowa danego klienta (im więcej, tym częściej nadaje).</li>
+      </ul>`
+    },
+    en: {
+      title: '10. Clients (AR9271 Monitor)',
+      html: `<p>Client devices (phones, laptops, IoT) passively observed by Orange Pi's monitor card (<code>scan-01.csv</code>):</p>
+      <ul>
+        <li><b>Associated BSSID</b> — which router the client is connected to (<code>not associated</code> = scanning).</li>
+        <li><b>Probed SSIDs</b> — network names the device actively searches for.</li>
+        <li><b>Packets</b> — observed frame count showing how active the device is.</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-ble', tab: 'ble',
+    pl: {
+      title: '11. Urządzenia BLE / Bluetooth',
+      html: `<p>Słuchawki, zegarki, telewizory, samochody i inne telefony wykrywane przez aplikację DroidTriangulator na Androidach:</p>
+      <ul>
+        <li><b>Typ / Protokół</b> — rozpoznana kategoria urządzenia (np. <code>PHONE_DEVICE</code>, <code>WEARABLE</code>, <code>CAR_SYSTEM</code>).</li>
+        <li><b>~m / Węzły</b> — przybliżona odległość oraz ilu obserwatorów jednocześnie słyszy dany nadajnik BLE.</li>
+        <li>Włącz przycisk <b>BLE: WŁ</b> na górnym pasku mapy, żeby zobaczyć różowe kropki także w przestrzeni 2D/3D!</li>
+      </ul>`
+    },
+    en: {
+      title: '11. BLE / Bluetooth Radar',
+      html: `<p>Headphones, smartwatches, TVs, vehicles, and phones passively picked up by DroidTriangulator on the Android nodes:</p>
+      <ul>
+        <li><b>Type / Protocol</b> — classified device type (e.g. <code>PHONE_DEVICE</code>, <code>WEARABLE</code>, <code>CAR_SYSTEM</code>).</li>
+        <li><b>~m / Nodes</b> — approximate distance and how many phones see that BLE transmitter.</li>
+        <li>Toggle <b>BLE: ON</b> in the map toolbar to display pink Bluetooth dots on the 2D/3D map!</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-channels', tab: 'channels',
+    pl: {
+      title: '12. Wykresy zatłoczenia kanałów (2.4 & 5 GHz)',
+      html: `<p>Narzędzie do wyboru najczystszego kanału dla Twojego routera:</p>
+      <ul>
+        <li><span class="t-green">Zielony słupek</span> — rekomendowany najczystszy kanał nie-nachodzący z puli <code>1 / 6 / 11</code>.</li>
+        <li><span class="t-amber">Żółty</span> / <span class="t-red">Czerwony</span> — duże zatłoczenie. Algorytm uwzględnia nie tylko liczbę sieci, ale też ich moc oraz <b>nakładanie się sąsiednich kanałów ±2</b>.</li>
+        <li>Po prawej widzisz wykryte kanały w znacznie szerszym paśmie <code>5 GHz</code> (fioletowe słupki).</li>
+      </ul>`
+    },
+    en: {
+      title: '12. Channel Congestion Charts (2.4 & 5 GHz)',
+      html: `<p>Helps you pick the cleanest channel for your own router:</p>
+      <ul>
+        <li><span class="t-green">Green bar</span> — recommended cleanest non-overlapping channel from <code>1 / 6 / 11</code>.</li>
+        <li><span class="t-amber">Amber</span> / <span class="t-red">Red</span> — heavy congestion. Score weighs AP signal strength and <b>±2 adjacent-channel overlap</b>.</li>
+        <li>Right chart shows active channels in the much wider <code>5 GHz</code> band (purple bars).</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-alerts', tab: 'alerts',
+    pl: {
+      title: '13. Centrum alertów bezpieczeństwa i baterii',
+      html: `<p>Automatyczny dziennik ważnych zdarzeń wykrytych przez system:</p>
+      <ul>
+        <li><b>NEW_AP</b> (niebieski) — pojawiła się nowa sieć w zasięgu.</li>
+        <li><span class="t-amber">OPEN_AP</span> — wykryto niezabezpieczoną sieć bez hasła.</li>
+        <li><span class="t-amber">TWIN_SSID</span> — ta sama nazwa sieci zaczęła nadawać z kolejnego BSSID (np. wzmacniacz albo dubel).</li>
+        <li><span class="t-red">LOW_BAT</span> (czerwony!) — bateria któregoś smartfona spadła do <b>≤ 20%</b> — podłącz ładowarkę!</li>
+      </ul>`
+    },
+    en: {
+      title: '13. Security & Battery Alerts',
+      html: `<p>Automatic event log for notable RF and hardware changes:</p>
+      <ul>
+        <li><b>NEW_AP</b> (blue) — a new Wi-Fi network appeared in range.</li>
+        <li><span class="t-amber">OPEN_AP</span> — an unencrypted network without a password was detected.</li>
+        <li><span class="t-amber">TWIN_SSID</span> — an existing network name appeared from a new BSSID (extender or clone).</li>
+        <li><span class="t-red">LOW_BAT</span> (red!) — a scanning phone dropped to <b>≤ 20%</b> battery — plug it in!</li>
+      </ul>`
+    }
+  },
+  {
+    sel: '#tab-nodes', tab: 'nodes',
+    pl: {
+      title: '14. Współrzędne węzłów i kalibracja Path-Loss',
+      html: `<p>Tu dopasowujesz rzeczywistą geometrię mieszkania i czułość estymacji odległości:</p>
+      <ul>
+        <li><b>X, Y, Z [m]</b> — dokładne położenie każdego węzła (szerokość, głębokość, wysokość od podłogi).</li>
+        <li><b>tx_ref (dBm @ 1 m)</b> — referencyjna moc sygnału mierzona 1 metr od nadajnika.</li>
+        <li><b>Wykładnik tłumienia n</b> — <code>2.0</code> otwarta przestrzeń, <code>~3.0</code> typowe mieszkanie, <code>3.5–4.0</code> grube ściany żelbetowe.</li>
+        <li><b>Szerokość / Głębokość mieszkania</b> — skaluje nałożony plan mieszkania (ściany, okna, balkon) do Twoich metrów!</li>
+        <li>Po zmianach kliknij <b>Zapisz konfigurację</b> — nowe pozycje przeliczą się od razu.</li>
+      </ul>`
+    },
+    en: {
+      title: '14. Node Coordinates & Path-Loss Calibration',
+      html: `<p>Fine-tune your physical room layout and distance calculation model here:</p>
+      <ul>
+        <li><b>X, Y, Z [m]</b> — exact coordinates of each node (width, depth, height above floor).</li>
+        <li><b>tx_ref (dBm @ 1 m)</b> — reference RSSI measured 1 meter away from a transmitter.</li>
+        <li><b>Attenuation exponent n</b> — <code>2.0</code> open space, <code>~3.0</code> typical apartment, <code>3.5–4.0</code> thick concrete walls.</li>
+        <li><b>Apartment width / depth</b> — scales the floor plan overlay (walls, windows, balcony) to your real meters!</li>
+        <li>Click <b>Save configuration</b> to recalculate positions immediately.</li>
+      </ul>`
+    }
+  }
+];
+
+function toggleTour() {
+  if (tourActive) stopTour();
+  else startTour(0, true);
+}
+
+function startTour(index = 0, autoPlay = true) {
+  tourActive = true;
+  tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, index));
+  tourAutoPlay = !!autoPlay;
+  document.getElementById('btnTour').classList.add('active');
+  document.getElementById('btnTour').textContent = t('tour_btn_active');
+  document.getElementById('tourShield').classList.remove('hidden');
+  document.getElementById('tourSpotlight').classList.remove('hidden');
+  document.getElementById('tourBubble').classList.remove('hidden');
+  renderTourStep();
+}
+
+function stopTour() {
+  tourActive = false;
+  clearTourTimers();
+  document.getElementById('btnTour').classList.remove('active');
+  document.getElementById('btnTour').textContent = t('tour_btn');
+  document.getElementById('tourShield').classList.add('hidden');
+  document.getElementById('tourSpotlight').classList.add('hidden');
+  document.getElementById('tourBubble').classList.add('hidden');
+}
+
+function clearTourTimers() {
+  if (tourTimer) { clearTimeout(tourTimer); tourTimer = null; }
+  if (tourRaf) { cancelAnimationFrame(tourRaf); tourRaf = null; }
+}
+
+function toggleTourAutoPlay() {
+  tourAutoPlay = !tourAutoPlay;
+  updateTourControls();
+  if (tourAutoPlay) {
+    scheduleTourAuto();
+  } else {
+    clearTourTimers();
+    document.getElementById('tourProgressBar').style.width = '0%';
+  }
+}
+
+function scheduleTourAuto() {
+  clearTourTimers();
+  if (!tourActive || !tourAutoPlay) {
+    document.getElementById('tourProgressBar').style.width = '0%';
+    return;
+  }
+  tourStepStart = performance.now();
+  const bar = document.getElementById('tourProgressBar');
+  function tick(now) {
+    if (!tourActive || !tourAutoPlay) return;
+    const pct = Math.min(100, ((now - tourStepStart) / TOUR_AUTO_MS) * 100);
+    bar.style.width = pct + '%';
+    if (pct < 100) tourRaf = requestAnimationFrame(tick);
+  }
+  tourRaf = requestAnimationFrame(tick);
+  tourTimer = setTimeout(() => {
+    if (!tourActive || !tourAutoPlay) return;
+    if (tourIdx < TOUR_STEPS.length - 1) {
+      tourIdx++;
+      renderTourStep();
+    } else {
+      tourAutoPlay = false;
+      bar.style.width = '100%';
+      updateTourControls();
+    }
+  }, TOUR_AUTO_MS);
+}
+
+function tourNext() {
+  if (tourIdx < TOUR_STEPS.length - 1) {
+    tourIdx++;
+    renderTourStep();
+  } else {
+    stopTour();
+  }
+}
+
+function tourPrev() {
+  if (tourIdx > 0) {
+    tourIdx--;
+    renderTourStep();
+  }
+}
+
+function tourJump(idx, pauseNow = true) {
+  tourIdx = Math.max(0, Math.min(TOUR_STEPS.length - 1, idx));
+  if (pauseNow) tourAutoPlay = false;
+  renderTourStep();
+}
+
+function updateTourControls() {
+  document.getElementById('tourPrev').disabled = (tourIdx === 0);
+  document.getElementById('tourPrev').textContent = t('tour_prev');
+  document.getElementById('tourNext').textContent = (tourIdx === TOUR_STEPS.length - 1) ? t('tour_finish') : t('tour_next');
+  const pb = document.getElementById('tourPlayBtn');
+  pb.textContent = tourAutoPlay ? t('tour_pause') : t('tour_play');
+  pb.classList.toggle('paused', !tourAutoPlay);
+  document.getElementById('tourHint').textContent = tourAutoPlay ? t('tour_hint_auto') : t('tour_hint_paused');
+}
+
+function renderTourStep() {
+  if (!tourActive) return;
+  const step = TOUR_STEPS[tourIdx];
+  if (step.tab && activeTab !== step.tab) {
+    switchTab(step.tab);
+  }
+  const content = step[lang] || step.pl;
+  document.getElementById('tourStepBadge').textContent = `${tourIdx + 1} / ${TOUR_STEPS.length}`;
+  document.getElementById('tourTitle').textContent = content.title;
+  document.getElementById('tourBody').innerHTML = content.html;
+  document.getElementById('tourDots').innerHTML = TOUR_STEPS.map((st, i) => {
+    const lbl = (st[lang] || st.pl).title;
+    const cls = i === tourIdx ? 'active' : (i < tourIdx ? 'done' : '');
+    return `<button class="tour-dot ${cls}" title="${esc(lbl)}" onclick="tourJump(${i}, true)">${i + 1}</button>`;
+  }).join('');
+  updateTourControls();
+
+  const el = document.querySelector(step.sel);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    setTimeout(positionTourOverlay, 120);
+    setTimeout(positionTourOverlay, 320);
+  } else {
+    positionTourOverlay();
+  }
+  scheduleTourAuto();
+}
+
+function positionTourOverlay() {
+  if (!tourActive) return;
+  const step = TOUR_STEPS[tourIdx];
+  const el = document.querySelector(step.sel);
+  const spot = document.getElementById('tourSpotlight');
+  const bub = document.getElementById('tourBubble');
+  const vw = window.innerWidth, vh = window.innerHeight;
+
+  if (!el || el.offsetParent === null) {
+    spot.style.left = (vw / 2 - 4) + 'px'; spot.style.top = (vh / 2 - 4) + 'px';
+    spot.style.width = '8px'; spot.style.height = '8px';
+    bub.style.left = Math.max(12, (vw - bub.offsetWidth) / 2) + 'px';
+    bub.style.top = Math.max(12, (vh - bub.offsetHeight) / 2) + 'px';
+    return;
+  }
+
+  const r = el.getBoundingClientRect();
+  const pad = 6;
+  const sx = Math.max(2, r.left - pad);
+  const sy = Math.max(2, r.top - pad);
+  const sw = Math.min(vw - sx - 2, r.width + pad * 2);
+  const sh = Math.min(vh - sy - 2, r.height + pad * 2);
+  spot.style.left = sx + 'px';
+  spot.style.top = sy + 'px';
+  spot.style.width = Math.max(16, sw) + 'px';
+  spot.style.height = Math.max(16, sh) + 'px';
+
+  // Position bubble cleanly avoiding the spotlight when space allows
+  const bw = bub.offsetWidth || 460;
+  const bh = bub.offsetHeight || 280;
+  let bx = sx + (sw - bw) / 2;
+  let by = sy + sh + 14;
+  if (by + bh > vh - 12) {
+    // Try above target
+    if (sy - bh - 14 >= 12) by = sy - bh - 14;
+    else by = Math.max(12, vh - bh - 12);
+  }
+  bx = Math.max(12, Math.min(vw - bw - 12, bx));
+  bub.style.left = bx + 'px';
+  bub.style.top = by + 'px';
+}
+
+function onTourShieldClick(ev) {
+  if (!tourActive) return;
+  const shield = document.getElementById('tourShield');
+  const spot = document.getElementById('tourSpotlight');
+  // Temporarily hide shield to find what dashboard element sits under the cursor
+  shield.style.pointerEvents = 'none';
+  spot.style.pointerEvents = 'none';
+  const under = document.elementFromPoint(ev.clientX, ev.clientY);
+  shield.style.pointerEvents = '';
+  spot.style.pointerEvents = 'none';
+  if (!under) return;
+
+  // Allow clicking the Settings gear or its menu directly while tour is active
+  if (under.closest('#btnSettings')) {
+    toggleSettingsMenu();
+    return;
+  }
+  const passthrough = under.closest('#langPl, #langEn, #btnTour');
+  if (passthrough) {
+    passthrough.click();
+    return;
+  }
+
+  // Check if user clicked on a tab button directly
+  const tabBtn = under.closest('.tab[data-tab]');
+  if (tabBtn) {
+    const tabMap = { aps: 8, clients: 9, ble: 10, channels: 11, alerts: 12, nodes: 13 };
+    if (tabMap[tabBtn.dataset.tab] != null) {
+      tourJump(tabMap[tabBtn.dataset.tab], true);
+      return;
+    }
+  }
+  // Check matching tour target section (prefer smallest / most specific target)
+  let bestIdx = -1;
+  let bestArea = Infinity;
+  for (let i = 0; i < TOUR_STEPS.length; i++) {
+    const target = document.querySelector(TOUR_STEPS[i].sel);
+    if (target && (target === under || target.contains(under))) {
+      const r = target.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (area > 0 && area < bestArea) {
+        bestArea = area;
+        bestIdx = i;
+      }
+    }
+  }
+  if (bestIdx >= 0) {
+    tourJump(bestIdx, true);
+    return;
+  }
+  // Clicked empty backdrop: pause auto-play so user can read comfortably
+  if (tourAutoPlay) {
+    tourAutoPlay = false;
+    clearTourTimers();
+    document.getElementById('tourProgressBar').style.width = '0%';
+    updateTourControls();
+  }
+}
+
+document.addEventListener('click', ev => {
+  const wrap = document.getElementById('settingsWrap');
+  const menu = document.getElementById('settingsMenu');
+  if (wrap && menu && !menu.classList.contains('hidden') && !wrap.contains(ev.target)) {
+    toggleSettingsMenu(false);
+  }
+});
+
+window.addEventListener('resize', () => { if (tourActive) positionTourOverlay(); });
+window.addEventListener('scroll', () => { if (tourActive) positionTourOverlay(); }, { passive: true });
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const im = document.getElementById('infoModal');
+    if (im && !im.classList.contains('hidden')) { closeInfo(); return; }
+    const menu = document.getElementById('settingsMenu');
+    if (menu && !menu.classList.contains('hidden')) { toggleSettingsMenu(false); return; }
+    if (tourActive) { stopTour(); return; }
+    if (focusedKey) { clearFocus(); return; }
+  }
+  if (!tourActive) return;
+  if (e.key === 'ArrowRight') { tourAutoPlay = false; tourNext(); }
+  else if (e.key === 'ArrowLeft') { tourAutoPlay = false; tourPrev(); }
+  else if (e.key === ' ') { e.preventDefault(); toggleTourAutoPlay(); }
+});
+
+applyStaticI18n();
+applySectionVisibility();
+syncPlanSwitchUI();
+checkAuthStatus();
+setInterval(() => { if (!paused && authAuthenticated) fetchState(); }, 3000);
+</script>
+</body>
+</html>

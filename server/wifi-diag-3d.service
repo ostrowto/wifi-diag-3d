@@ -1,0 +1,17 @@
+[Unit]
+Description=WiFi Diag 3D Passive RF Dashboard (:5055)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/wifi_diag_3d
+Environment=OPI_DISPLAY_IP=192.168.1.50
+Environment=WIFI_DIAG_BASE_DIR=/opt/wifi_diag_3d
+Environment=OPI_PRIMARY_CSV=/opt/wifi_lab_panel/scan-01.csv
+ExecStart=/usr/bin/python3 /opt/wifi_diag_3d/app.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
